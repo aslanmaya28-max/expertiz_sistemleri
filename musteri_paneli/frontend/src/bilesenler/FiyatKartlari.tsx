@@ -14,7 +14,7 @@ const ozellikler = [
   "Adil fiyat aralığı ve tavsiye alım fiyatı",
   "Boya / değişen / tramer değer kaybı, kalem kalem",
   "Pazarlık planı ve satıcıya hazır mesaj",
-  "Enflasyona göre 6 aylık ve yıllık kazanç",
+  "Enflasyona göre 6 aylık ve yıllık değer tahmini",
   "Ekranda ve PDF, doğrulama kodlu",
 ];
 

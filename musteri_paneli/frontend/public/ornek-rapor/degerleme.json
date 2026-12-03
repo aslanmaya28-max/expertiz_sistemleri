@@ -136,7 +136,8 @@
    "metin": "Piyasayla uyumlu (ilan fiyatı hesaplanan değerin %0,8 altında)"
   },
   "simdiNeYapmali": "Fiyatlar güncel emsal verileriyle (4 ilan, 1 tanesi aynı model yılı) hesaplanmıştır; kesin sonuç için satın almadan önce yerinde ekspertiz önerilir.",
-  "pazarlikGerekceleri": []
+  "pazarlikGerekceleri": [],
+  "kararOzeti": "İlan fiyatı piyasa koşullarıyla dengeli ve makul bir seviyede; satıcı beyanları yerinde ekspertizle doğrulanırsa araç satın almaya uygun görünüyor."
  },
  "bilgiKaynaklari": [
   {
@@ -155,7 +156,7 @@
    "aciklama": "Fiyatı kaynak sayfada doğrulanan benzer ilanlar"
   },
   {
-   "alan": "Değer kaybı, adil fiyat ve tavsiye fiyat",
+   "alan": "Değer kaybı, adil fiyat ve son teklif",
    "kaynak": "hesaplama",
    "aciklama": "Bulguların piyasa değerine etkisiyle hesaplandı"
   },
@@ -163,6 +164,11 @@
    "alan": "Gelecek değer",
    "kaynak": "tahmin",
    "aciklama": "Araç enflasyonu varsayımına dayanan tahmin; kesin değildir"
+  },
+  {
+   "alan": "Yıllık maliyet",
+   "kaynak": "tahmin",
+   "aciklama": "2026 MTV tarifesi (2026-01-01)"
   }
  ],
  "pazarlikPlani": {
@@ -192,7 +198,7 @@
     "yil": 2025
    }
   ],
-  "saticiMesaji": "Merhaba, Skoda Kamiq ilanınızı gördüm. Araç hoşuma gitti, açıkçası ciddi olarak düşünüyorum. Özellikle 2025 model ve 18.000 km olması benim aradığım özellikler.\n\nÖdemeyi nakit ve hızlı yapabilirim, kredi ya da takas beklemeniz gerekmez. Ekspertiz, noter/devir ve ilk bakım masrafları da bana ait olacak; bunları hesaba katarak size direkt net bir rakam söylemek istedim. 1.705.000 TL civarında anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği gibiyse uzatmadan alım tarafında ilerlemek isterim.\n\nSizin açınızdan da uygunsa konuşalım, belki ortak bir noktada buluşuruz.",
+  "saticiMesaji": "Merhaba, Skoda Kamiq ilanınızı gördüm. Araç hoşuma gitti, açıkçası ciddi olarak düşünüyorum. Özellikle 2025 model ve 18.000 km olması benim aradığım özellikler.\n\nBenzer ilanları ve aracın yıl/km durumunu karşılaştırdım; ödemeyi nakit ve hızlı yapabilirim, kredi ya da takas beklemeniz gerekmez. Ekspertiz, noter/devir ve ilk bakım masrafları da bana ait olacak; bunları hesaba katarak size direkt net bir rakam söylemek istedim. 1.705.000 TL civarında anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği gibiyse uzatmadan alım tarafında ilerlemek isterim.\n\nSizin açınızdan da uygunsa konuşalım, belki ortak bir noktada buluşuruz.",
   "uyari": "Piyasa verisi sınırlı: rakamları yön gösterici kullanın, kesin fiyat olarak sunmayın."
  },
  "kullaniciSikayetleri": [
@@ -311,5 +317,32 @@
   "dusulen": 1,
   "kalan": 0
  },
- "success": true
+ "success": true,
+ "ilkBakis": [
+  "Cam üretim tarihleri: tüm camların köşesindeki üretim yılının aracın model yılıyla ve birbiriyle uyumlu olduğuna bakın.",
+  "Kaput, kapı ve çamurluk cıvataları: menteşe ve bağlantı cıvatalarında boya çatlağı ya da anahtar izi olup olmadığını kontrol edin.",
+  "Soğuk motorda ilk çalıştırma: motor soğukken çalıştırıp egzoz dumanı rengini (mavi, beyaz veya yoğun siyah duman) ve düzensiz sesi gözlemleyin.",
+  "Klima ve havalandırma: klimayı en soğuk ve en sıcak ayarda, fanı tüm kademelerde çalıştırıp koku ve üfleme gücünü test edin.",
+  "Şasi numarası (VIN): ön cam altındaki ve kapı içindeki şasi numarasının ruhsattaki numarayla birebir aynı olduğunu doğrulayın."
+ ],
+ "sahipOlmaMaliyeti": {
+  "mtv": {
+   "min": 5750,
+   "max": 6902,
+   "yasGrubu": "1-3",
+   "not": "1000 cm³ (1-3 yaş) · İlk tescil yılı model yılı kabul edildi · Taşıt değeri (matrah) dilimine göre aralık",
+   "kaynak": "58 Seri No.lu MTV Genel Tebliği (Resmî Gazete 31.12.2025 / 33124-5. Mük.)",
+   "kaynakUrl": "https://www.gib.gov.tr/yardim-ve-kaynaklar/yararli-bilgiler/motorlu-tasitlar-vergisi-tutarlari",
+   "gecerlilikTarihi": "2026-01-01"
+  },
+  "yakit": null,
+  "toplam": {
+   "min": 5750,
+   "max": 6902,
+   "etiket": "Gösterilen kalemler toplamı (yaklaşık)",
+   "eksikKalemVar": true
+  },
+  "mtvTarih": "2026-01-01",
+  "yakitTarih": null
+ }
 }

@@ -12,7 +12,7 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import List, Any, Dict, Optional
 
 from yerimebak_ai_v5.core.database_config import DatabaseConfig
 from yerimebak_ai_v5.services import paytr_service, pricing_service
@@ -235,6 +235,24 @@ def _clean_vehicle(raw: Any) -> Dict[str, Any]:
     return vehicle
 
 
+def expertiz_basket(totals: Dict[str, Any], package_label: str, report_no: Optional[str] = None) -> List[Any]:
+    """PayTR sepeti. Satırlar pozitif olmalı ve toplamı ödeme tutarına eşit olmalı: değerleme raporu indirimi
+    negatif satır olarak eklenmez (PayTR negatif fiyatı kabul etmeyebilir); KDV dahil hizmet bedelinden düşülür."""
+    discount = float(totals.get("valuation_discount_tl") or 0.0)
+    package_line = paytr_service.basket_line(package_label, totals["package_price_tl"])
+    if discount <= 0:
+        return [
+            paytr_service.basket_line("YerimeBak Hizmet Bedeli", totals["service_fee_tl"]),
+            package_line,
+            paytr_service.basket_line("KDV", totals["vat_tl"]),
+        ]
+    hizmet = round(float(totals["service_fee_tl"]) + float(totals["vat_tl"]) - discount, 2)
+    return [
+        paytr_service.basket_line(f"YerimeBak Hizmet Bedeli (KDV dahil, {report_no} değerleme indirimi düşüldü)", hizmet),
+        package_line,
+    ]
+
+
 def quote_expertiz(
     firm_id: str,
     package_id: str,
@@ -368,13 +386,7 @@ def _start_expertiz_checkout(payload: Dict[str, Any], user: Dict[str, Any], user
     finally:
         DatabaseConfig.return_connection(conn)
 
-    basket = [
-        paytr_service.basket_line("YerimeBak Hizmet Bedeli", totals["service_fee_tl"]),
-        paytr_service.basket_line(f"{selected['firm']['name']} - {selected['package']['name']}", totals["package_price_tl"]),
-        paytr_service.basket_line("KDV", totals["vat_tl"]),
-    ]
-    if discount_tl > 0:
-        basket.append(paytr_service.basket_line(f"Değerleme raporu indirimi ({report_no})", -discount_tl))
+    basket = expertiz_basket(totals, f"{selected['firm']['name']} - {selected['package']['name']}", report_no)
     payment = _start_payment(oid, user, totals["total_tl"], basket, user_ip)
     if "error" in payment:
         _mark_failed(oid, payment["error"])

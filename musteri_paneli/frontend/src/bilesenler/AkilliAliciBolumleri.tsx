@@ -45,7 +45,8 @@ function UzmanDegerlendirmesiSatiri({ uzman }: { uzman?: UzmanDegerlendirmesi | 
   if (!rozet) return null;
   return (
     <p className={`yb-expert-assessment ${rozet.sinif}`}>
-      <strong>{rozet.etiket}</strong> — {uzman.metin}
+      {/* Yorum yapay zekâdan gelir; rapor "uzman incelemesi değildir" dediği için "YerimeBak notu". */}
+      <span className="yb-expert-source">YerimeBak notu · </span><strong>{rozet.etiket}</strong> — {uzman.metin}
     </p>
   );
 }

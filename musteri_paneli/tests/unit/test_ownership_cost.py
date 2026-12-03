@@ -63,7 +63,7 @@ def test_yakit_fiyati_yoksa_satir_gizli_ve_toplam_etiketli():
     assert res2["toplam"]["min"] == 5750 + 39200
 
 
-def test_ag_yokken_modul_4_gizli_ve_ag_cagrisi_yapilmaz(monkeypatch):
+def test_ag_yokken_yalniz_mtv_gosterilir_ve_ag_cagrisi_yapilmaz(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
 
     def forbidden(*args, **kwargs):
@@ -72,8 +72,14 @@ def test_ag_yokken_modul_4_gizli_ve_ag_cagrisi_yapilmaz(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", forbidden)
     res = oc.build_ownership_cost(
         brand="Skoda", model="Kamiq", year=2025, km=18000, package="1.0 TSI", fuel="Benzin", piyasa_degeri=1_810_000,
+        tariff_year=2026,
     )
-    assert res is None
+    # MTV resmî tarifeden (yapay zekâsız) hesaplanır; yakıt satırı kaynaksız olduğu için gizli.
+    assert res["mtv"]["min"] == 5750 and res["yakit"] is None
+    assert res["toplam"]["eksikKalemVar"] is True
+    # Tarife yılı dışında ve motor hacmi bilinmiyorsa bölüm hiç yok.
+    assert oc.build_ownership_cost(brand="Skoda", model="Kamiq", year=2025, km=18000, package="Premium",
+                                   fuel="Benzin", tariff_year=2026) is None
 
 
 def test_modul_4_pdf_enflasyon_sonrasi_yerlesir():
@@ -101,7 +107,7 @@ def test_modul_4_pdf_enflasyon_sonrasi_yerlesir():
     }
     with pdfplumber.open(io.BytesIO(build_pdf(report))) as doc:
         text = " ".join("\n".join(p.extract_text() or "" for p in doc.pages).split())
-    assert text.index("Enflasyona göre kazanç tahmini") < text.index("Alırsanız yıllık sabit giderler")
+    assert text.index("Enflasyona göre değer tahmini") < text.index("Alırsanız yıllık sabit giderler")
     assert "MTV (yıllık motorlu taşıtlar vergisi)" in text
     assert "5.750 – 6.902 TL" in text
     assert "39.200 TL" in text

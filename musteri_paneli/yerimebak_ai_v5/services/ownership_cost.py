@@ -288,15 +288,16 @@ def build_ownership_cost(
     Testte OPENROUTER_API_KEY boşsa ve ai_data enjekte edilmediyse ağ çağrısı yapılmaz ve
     bölüm gizli kalır (None döner).
     """
+    # MTV resmî tarifeden hesaplanır, yapay zekâ gerektirmez: ağ/anahtar yoksa ya da yapay zekâ boş dönerse
+    # yalnız yakıt satırı gizlenir, MTV yine gösterilir (Claude, 04.12.2026).
     if ai_data is None:
-        if not allow_network or not (os.getenv("OPENROUTER_API_KEY") or "").strip():
-            return None
-        ai_data = _fetch_ai_ownership_data(
-            brand=brand, model=model, year=year, km=km, package=package,
-            fuel=fuel, piyasa_degeri=float(piyasa_degeri or 0),
-        )
-        if not ai_data:
-            return None
+        if allow_network and (os.getenv("OPENROUTER_API_KEY") or "").strip():
+            ai_data = _fetch_ai_ownership_data(
+                brand=brand, model=model, year=year, km=km, package=package,
+                fuel=fuel, piyasa_degeri=float(piyasa_degeri or 0),
+            ) or {}
+        else:
+            ai_data = {}
 
     cc = extract_engine_cc(package, model)
     ev_kw = extract_ev_kw(package, model, hp) if is_electric_only(fuel) else None
@@ -305,7 +306,7 @@ def build_ownership_cost(
         first_reg_year=first_reg_year, tariff_year=tariff_year,
     )
 
-    if fuel_prices is None:
+    if fuel_prices is None and isinstance((ai_data or {}).get("tuketim"), dict):
         try:
             fuel_prices = pricing_service.get_fuel_prices()
         except Exception:

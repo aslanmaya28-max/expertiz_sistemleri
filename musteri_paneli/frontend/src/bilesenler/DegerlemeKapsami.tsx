@@ -19,7 +19,7 @@ export const DEGERLEME_KAPSAMI: Grup[] = [
     ad: "Pazarlık", ikon: "etiket", maddeler: [
       { baslik: "Pazarlık planı", metin: "Açılış teklifi, hedef fiyat ve üst sınır (her zaman ilan fiyatının altında), adımlar ve gerekçeler." },
       { baslik: "Satıcıya hazır mesaj", metin: "Aracınıza ve teklifinize göre yazılır; kopyalayın ya da WhatsApp'ta paylaşın." },
-      { baslik: "Enflasyona göre kazanç", metin: "6 aylık ve yıllık araç enflasyonuyla aracın 6 ay ve 1 yıl sonraki tahmini değeri ve kazancı." },
+      { baslik: "Enflasyona göre değer tahmini", metin: "6 aylık ve yıllık araç enflasyonuyla aracın 6 ay ve 1 yıl sonraki tahmini değeri ve değer artışı." },
     ],
   },
   {

@@ -78,3 +78,13 @@ def test_pdf_roi_kutusu_yalniz_aktifken_ve_paylasim_ozetinde_kisisel_veri_yok():
     with pdfplumber.open(io.BytesIO(build_pdf(report, ornek=True, indirim={"aktif": True, "tutar_tl": 100}))) as doc:
         t_ornek = " ".join("\n".join(p.extract_text() or "" for p in doc.pages).split())
     assert "Rapor ücreti indirimi" not in t_ornek
+
+
+def test_paytr_sepeti_indirimde_pozitif_ve_toplam_esit():
+    """İndirim negatif satır olmaz; sepet toplamı ödeme tutarına eşittir."""
+    from yerimebak_ai_v5.services import checkout_service, pricing_service
+    for indirim in (0, 75, 100):
+        totals = pricing_service.expertiz_totals(5000, 2500, valuation_discount_tl=indirim)
+        sepet = checkout_service.expertiz_basket(totals, 'Firma - Paket', 'YD 2026-000003')
+        assert all(fiyat > 0 for _, fiyat, _ in sepet)
+        assert round(sum(fiyat * adet for _, fiyat, adet in sepet), 2) == totals['total_tl']

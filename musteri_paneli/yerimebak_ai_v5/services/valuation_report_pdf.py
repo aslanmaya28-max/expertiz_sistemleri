@@ -82,6 +82,15 @@ def _thousand(value):
     return int(round(value / step) * step)
 
 
+NOMINAL_NOTE = ('Tutarlar enflasyon etkisini içeren nominal değerlerdir; enflasyondan arındırılmış gerçek kazanç '
+                'değildir.')
+
+
+def _legacy_terms(value):
+    """Eski kayıtlardaki 'tavsiye fiyat' terimi rapor genelindeki 'son teklif' ile gösterilir."""
+    return str(value or '').replace('adil fiyat ve tavsiye fiyat', 'adil fiyat ve son teklif')
+
+
 def _inflation_note(value):
     """Eski kayıtlardaki 'tavsiye alım fiyatı' terimi rapor genelindeki 'son teklif fiyatı' ile değiştirilir."""
     return str(value or '').replace('tavsiye alım fiyatına göre', 'son teklif fiyatına göre')
@@ -305,6 +314,10 @@ def build_pdf(report, ornek=False, indirim=None):
         # Gerçekten uzun metinlerde her sayfaya sığan ayrı bir kutu çizilir.
         pdf.set_font('Report', size=9.5)
         lines = pdf.multi_cell(pdf.epw-10, 5, clean(body), dry_run=True, output='LINES')
+        # Bir sayfaya sığan kutu bölünmez, bütün olarak sonraki sayfaya taşınır; yalnız sayfadan uzun metin bölünür.
+        full_height = 18+5*len(lines)
+        if full_height <= pdf.h-pdf.t_margin-pdf.b_margin-24:
+            ensure(full_height+4)
         first = True
         while lines:
             ensure(32)
@@ -440,7 +453,8 @@ def build_pdf(report, ornek=False, indirim=None):
         metin = (uzman.get('metin') or '').strip()
         if etiket in EXPERT_ASSESSMENT and metin:
             label, fg, bg = EXPERT_ASSESSMENT[etiket]
-            return label, fg, bg, metin
+            # Yorum yapay zekâdan gelir; rapor "uzman incelemesi değildir" dediği için "YerimeBak notu" diye anılır.
+            return f'YerimeBak notu · {label}', fg, bg, metin
         return None
 
     def draw_expert_assessment(item):
@@ -744,7 +758,15 @@ def build_pdf(report, ornek=False, indirim=None):
         pdf.ln(1)
         panel('Mesajınız', plan['saticiMesaji'])
 
-    # 9. Enflasyona göre kazanç tahmini
+    # Ayrıntılar ayracı (04.12.2026): ilk sayfalar karar için yeterli; buradan sonrası hesabın dayanaklarıdır.
+    pdf.add_page()
+    text('AYRINTILAR', True, 8.5, MUTED, line_height=4.5)
+    text('Hesabın dayanakları ve kontrol listeleri', True, 15, BAND, line_height=8)
+    text('Karar için önceki sayfalar yeterlidir. Bu bölümde değer tahmini, yıllık giderler, bilinen sorunlar, '
+         'kontrol listeleri, benzer ilanlar ve kaynaklar yer alır.', size=9, color=MUTED)
+    pdf.ln(1)
+
+    # 9. Enflasyona göre değer tahmini
     projection = report.get('getiri')
     if projection:  # oran girilmemişse bölüm hiç gösterilmez
         aylik = projection.get('aylikEnflasyonYuzde')
@@ -752,9 +774,9 @@ def build_pdf(report, ornek=False, indirim=None):
         alti = projection.get('altiAylikEnflasyonYuzde', oran(6))
         yillik = projection.get('yillikEnflasyonYuzde', oran(12))
         ensure(110)
-        heading('Enflasyona göre kazanç tahmini')
+        heading('Enflasyona göre değer tahmini')
         text(f'Aracı son teklif fiyatınızdan ({_money(projection.get("alisFiyati"))}) alırsanız araç enflasyonuna '
-             'göre tahmini değeri ve kazancınız.', size=8.5, color=MUTED)
+             'göre tahmini değeri ve alış fiyatınıza göre değer artışı.', size=8.5, color=MUTED)
         pdf.ln(1)
         cards([('6 aylık araç enflasyonu:', _pct(alti)), ('Yıllık araç enflasyonu:', _pct(yillik)),
                ('Aylık araç enflasyonu:', _pct(aylik))], sizes=[15, 15, 12])
@@ -770,14 +792,15 @@ def build_pdf(report, ornek=False, indirim=None):
             ayrim = None
             if horizon.get('alimKazanciTl') is not None and horizon.get('enflasyonKazanciTl') is not None:
                 ayrim = (f'{_purchase_split_label(horizon["alimKazanciTl"])} {isaretli(horizon["alimKazanciTl"])} · '
-                         f'Değer artışı {isaretli(horizon["enflasyonKazanciTl"])}')
+                         f'Enflasyon etkisi {isaretli(horizon["enflasyonKazanciTl"])}')
             cards([(f'{label} tahmini değer:', _money(horizon.get('tahminiDeger'))),
-                   (f'{label} sağladığı kazanç:', kazanc)], note=ayrim, sizes=[15, 13],
+                   (f'{label} tahmini değer artışı:', kazanc)], note=ayrim, sizes=[15, 13],
                   dark=1 if key == 'birYil' else None)
         tarih = str(projection.get('gecerlilikTarihi') or '').split('T')[0]
         tarih = '.'.join(reversed(tarih.split('-'))) if tarih.count('-') == 2 else tarih
         note = ' · '.join(str(v) for v in (projection.get('kaynak'), tarih) if v)
-        text(((note + '. ') if note else '') + _inflation_note(projection.get('aciklama')), size=8.5, color=MUTED)
+        text(((note + '. ') if note else '') + _inflation_note(projection.get('aciklama')) + ' ' + NOMINAL_NOTE,
+             size=8.5, color=MUTED)
 
     # Modül 4: Alırsanız yıllık sabit giderler (yalnız 2026 MTV + yakıt gideri; Enflasyon bölümünden hemen sonra)
     ownership = report.get('sahipOlmaMaliyeti')
@@ -811,7 +834,9 @@ def build_pdf(report, ornek=False, indirim=None):
             table(('Kalem', 'Tahmini tutar', 'Not'), cost_rows, (2.6, 1.9, 3.5), ('LEFT', 'RIGHT', 'LEFT'),
                   font_size=8.5, padding=1.8, line_height=4.5)
             toplam = ownership.get('toplam')
-            if isinstance(toplam, dict) and _range_tl(toplam):
+            # Tek kalem varken toplam aynı rakamı tekrar eder; yalnız iki kalem gösterilince çizilir.
+            shown_items = sum(1 for key in ('mtv', 'yakit') if _range_tl(ownership.get(key)))
+            if isinstance(toplam, dict) and _range_tl(toplam) and shown_items > 1:
                 info_box(f"{toplam.get('etiket') or 'Yaklaşık yıllık toplam'}: {_range_tl(toplam)}",
                          fill=LIGHT, accent=BRAND, text_color=BAND, bold=True)
             meta_notes = []
@@ -1008,11 +1033,12 @@ def build_pdf(report, ornek=False, indirim=None):
     if pdf.get_y() > pdf.t_margin + 10:
         pdf.add_page()
     sources = [source for source in report.get('bilgiKaynaklari') or []
-               if source.get('kaynak') != 'tahmin' or report.get('getiri')]
+               if source.get('kaynak') != 'tahmin' or report.get('getiri')
+               or (source.get('alan') == 'Yıllık maliyet' and report.get('sahipOlmaMaliyeti'))]
     if sources:
         heading('Bilgi kaynakları', min_follow=20)
         for source in sources:
-            text(f'{source.get("alan")}: {source.get("aciklama")}')
+            text(f'{_legacy_terms(source.get("alan"))}: {source.get("aciklama")}')
     if ornek:
         ensure(20)
         pdf.ln(5)

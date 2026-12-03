@@ -328,7 +328,7 @@ def decision_summary(
              "kaynak": "internet_ilanlari" if piyasa_kaynagi == "web_listings" else "kayitli_ilanlar",
              "aciklama": "Fiyatı kaynak sayfada doğrulanan benzer ilanlar" if piyasa_kaynagi == "web_listings"
              else "Sistemde kayıtlı benzer ilanlar"},
-            {"alan": "Değer kaybı, adil fiyat ve tavsiye fiyat", "kaynak": "hesaplama",
+            {"alan": "Değer kaybı, adil fiyat ve son teklif", "kaynak": "hesaplama",
              "aciklama": "Bulguların piyasa değerine etkisiyle hesaplandı"},
             {"alan": "Gelecek değer", "kaynak": "tahmin",
              "aciklama": "Araç enflasyonu varsayımına dayanan tahmin; kesin değildir"},
@@ -874,11 +874,14 @@ def _analyze_once(user: Dict[str, Any], payload: Dict[str, Any]) -> Dict[str, An
             parts_note.append(f"2026 MTV tarifesi ({ownership['mtv'].get('gecerlilikTarihi')})")
         if ownership.get("yakit") and ownership["yakit"].get("fiyatTarihi"):
             parts_note.append(f"yakıt fiyatı {ownership['yakit']['fiyatTarihi']}")
-        parts_note.append("yakıt tüketimi web kaynaklı tahmindir")
+        if ownership.get("yakit"):
+            parts_note.append("yakıt tüketimi web kaynaklı tahmindir")
+        aciklama = "; ".join(parts_note)
         result["bilgiKaynaklari"].append({
             "alan": "Yıllık maliyet",
             "kaynak": "tahmin",
-            "aciklama": "; ".join(parts_note).capitalize(),
+            # capitalize() "MTV"yi "mtv" yapıyordu; yalnız ilk harf büyütülür.
+            "aciklama": aciklama[:1].upper() + aciklama[1:],
         })
     if parts:
         result["bakim"].insert(0, {

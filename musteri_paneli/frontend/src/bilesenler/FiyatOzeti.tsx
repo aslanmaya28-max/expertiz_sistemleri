@@ -51,7 +51,7 @@ export default function FiyatOzeti({ sonuc }: { sonuc: ValuationResult }) {
       {(sonuc.getiri?.birYil?.tahminiDeger ?? 0) > 0 && (
         <p className="yb-one-year-preview">
           Bu aracı son teklif fiyatınızdan alırsanız 1 yıl sonraki tahmini piyasa değeri: <strong>{tl(sonuc.getiri?.birYil?.tahminiDeger)}</strong>{" "}
-          <a href="#enflasyon">(ayrıntı: Enflasyona göre kazanç tahmini)</a>
+          <a href="#enflasyon">(ayrıntı: Enflasyona göre değer tahmini)</a>
         </p>
       )}
     </div>

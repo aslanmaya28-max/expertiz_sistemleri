@@ -2275,3 +2275,10 @@ button:disabled {
 .yb-report-delete:focus-visible { outline: 3px solid var(--yb-orange); outline-offset: 2px; }
 .yb-report-delete:disabled { opacity: .6; cursor: progress; }
 .yb-report-delete-inline { position: static; }
+
+/* Ayrıntılar ayracı (04.12.2026) */
+.yb-details-divider { margin: 40px 0 8px; padding-top: 24px; border-top: 2px solid var(--yb-mint-surface); }
+.yb-details-divider .yb-details-kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--yb-text-muted, #5b6b66); }
+.yb-details-divider h2 { margin-top: 4px; font-size: 22px; font-weight: 700; color: var(--yb-brand-band); }
+.yb-details-divider p:last-child { margin-top: 6px; font-size: 14px; color: var(--yb-text-muted, #5b6b66); }
+.yb-expert-source { font-weight: 500; opacity: .85; }

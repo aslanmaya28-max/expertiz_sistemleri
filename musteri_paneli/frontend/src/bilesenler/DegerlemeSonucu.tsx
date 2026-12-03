@@ -69,6 +69,12 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
         </section>}
       </div>
       <AkilliAliciBolumleri sonuc={sonuc} bolum="mesaj" />
+      {/* Ayrıntılar ayracı (04.12.2026): yukarısı karar için yeterli, aşağısı hesabın dayanakları. */}
+      <div className="yb-details-divider" role="separator" aria-label="Ayrıntılar">
+        <p className="yb-details-kicker">Ayrıntılar</p>
+        <h2>Hesabın dayanakları ve kontrol listeleri</h2>
+        <p>Karar için yukarıdaki bölümler yeterlidir. Aşağıda değer tahmini, yıllık giderler, bilinen sorunlar, kontrol listeleri, benzer ilanlar ve kaynaklar yer alır.</p>
+      </div>
       {getiri && <GetiriKarti getiri={getiri} />}
       {sonuc.sahipOlmaMaliyeti && <SahipOlmaMaliyetiKarti maliyet={sonuc.sahipOlmaMaliyeti} />}
       {sonuc.ekspertizRaporu && <section className="rounded-xl border border-kenarlik-acik bg-white p-6" aria-label="Ekspertiz raporundan okunan bulgular">
@@ -196,7 +202,7 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
             {bilgiKaynaklari.map((k) => (
               <li key={k.alan} className="flex flex-wrap items-baseline gap-2">
                 <span className="rounded-full bg-arkaplan-acik px-2 py-0.5 text-xs font-semibold text-metin-birincil">{KAYNAK_ROZET[k.kaynak] || k.kaynak}</span>
-                <span className="font-medium text-metin-birincil">{k.alan}:</span>
+                <span className="font-medium text-metin-birincil">{k.alan.replace("adil fiyat ve tavsiye fiyat", "adil fiyat ve son teklif")}:</span>
                 <span className="text-metin-ikincil">{k.aciklama}</span>
               </li>
             ))}
@@ -222,9 +228,9 @@ function GetiriKarti({ getiri }: { getiri: Getiri }) {
   const altiAylik = getiri.altiAylikEnflasyonYuzde ?? Math.round(((1 + aylik / 100) ** 6 - 1) * 1000) / 10;
   const isaretli = (n: number) => (n >= 0 ? "+" : "−") + tl(Math.abs(n));
   return (
-    <section id="enflasyon" className="yb-report-card yb-inflation" aria-label="Enflasyona göre kazanç tahmini">
-      <h2><Ikon ad="yukselis" />Enflasyona göre kazanç tahmini</h2>
-      <p className="yb-inflation-hint">Aracı son teklif fiyatınızdan ({tl(getiri.alisFiyati)}) alırsanız araç enflasyonuna göre tahmini değeri ve kazancınız.</p>
+    <section id="enflasyon" className="yb-report-card yb-inflation" aria-label="Enflasyona göre değer tahmini">
+      <h2><Ikon ad="yukselis" />Enflasyona göre değer tahmini</h2>
+      <p className="yb-inflation-hint">Aracı son teklif fiyatınızdan ({tl(getiri.alisFiyati)}) alırsanız araç enflasyonuna göre tahmini değeri ve alış fiyatınıza göre değer artışı.</p>
       <dl className="yb-inflation-rates">
         <div><dt>6 aylık araç enflasyonu</dt><dd>{yuzde(altiAylik)}</dd></div>
         <div><dt>Yıllık araç enflasyonu</dt><dd>{yuzde(getiri.yillikEnflasyonYuzde)}</dd></div>
@@ -236,18 +242,19 @@ function GetiriKarti({ getiri }: { getiri: Getiri }) {
             <p className="yb-inflation-when">{h.ay === 6 ? "6 ay sonra" : "1 yıl sonra"}</p>
             <dl>
               <div><dt>Tahmini değer</dt><dd className="yb-inflation-value">{tl(h.tahminiDeger)}</dd></div>
-              <div><dt>Sağladığı kazanç</dt><dd className={h.getiriTl >= 0 ? "yb-inflation-gain" : "yb-inflation-loss"}>
+              <div><dt>Tahmini değer artışı</dt><dd className={h.getiriTl >= 0 ? "yb-inflation-gain" : "yb-inflation-loss"}>
                 {isaretli(h.getiriTl)}{h.getiriYuzde != null && <span> ({yuzde(h.getiriYuzde)})</span>}
               </dd></div>
             </dl>
             {h.alimKazanciTl != null && h.enflasyonKazanciTl != null && (
-              <p className="yb-inflation-split">{h.alimKazanciTl >= 0 ? "Piyasa altı alım avantajı" : "Piyasa üstü alım farkı"} {isaretli(h.alimKazanciTl)} · Değer artışı {isaretli(h.enflasyonKazanciTl)}</p>
+              <p className="yb-inflation-split">{h.alimKazanciTl >= 0 ? "Piyasa altı alım avantajı" : "Piyasa üstü alım farkı"} {isaretli(h.alimKazanciTl)} · Enflasyon etkisi {isaretli(h.enflasyonKazanciTl)}</p>
             )}
           </div>
         ))}
       </div>
       <p className="yb-inflation-note">
-        {[getiri.kaynak, getiri.gecerlilikTarihi?.split("T")[0].split("-").reverse().join(".")].filter(Boolean).join(" · ")}{getiri.kaynak || getiri.gecerlilikTarihi ? ". " : ""}{getiri.aciklama?.replace("tavsiye alım fiyatına göre", "son teklif fiyatına göre")}
+        {[getiri.kaynak, getiri.gecerlilikTarihi?.split("T")[0].split("-").reverse().join(".")].filter(Boolean).join(" · ")}{getiri.kaynak || getiri.gecerlilikTarihi ? ". " : ""}{getiri.aciklama?.replace("tavsiye alım fiyatına göre", "son teklif fiyatına göre")}{" "}
+        Tutarlar enflasyon etkisini içeren nominal değerlerdir; enflasyondan arındırılmış gerçek kazanç değildir.
       </p>
     </section>
   );
@@ -264,7 +271,9 @@ function aralikTl(entry?: { min: number; max: number } | null): string | null {
 function SahipOlmaMaliyetiKarti({ maliyet }: { maliyet: SahipOlma }) {
   const mtvTutar = aralikTl(maliyet.mtv);
   const yakitTutar = aralikTl(maliyet.yakit);
-  const toplamTutar = aralikTl(maliyet.toplam);
+  // Tek kalem varken toplam aynı rakamı tekrar eder; yalnız iki kalem gösterilince çizilir.
+  const kalemSayisi = [maliyet.mtv, maliyet.yakit].filter((k) => aralikTl(k)).length;
+  const toplamTutar = kalemSayisi > 1 ? aralikTl(maliyet.toplam) : null;
   const satirlar: { kalem: string; tutar: string; not?: string }[] = [];
   const kaynaklar: string[] = [];
   if (maliyet.mtv && mtvTutar) {
