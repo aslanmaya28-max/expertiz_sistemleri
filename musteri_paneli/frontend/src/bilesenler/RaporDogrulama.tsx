@@ -59,7 +59,7 @@ export default function RaporDogrulama({ initialCode = "" }: { initialCode?: str
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={expertizSealUrl(code)} width={180} height={180} alt="YerimeBak dijital doğrulama mührü" className="mx-auto" />
           <h2 className="mt-4 text-xl font-semibold text-green-800">Rapor doğrulandı</h2>
-          <p className="mt-2 text-sm text-metin-ikincil">{result.tur === "degerleme" ? "Kredili değerleme raporu — uzman incelemesi içermez" : "Ekspertiz raporu"}</p>
+          <p className="mt-2 text-sm text-metin-ikincil">{result.tur === "degerleme" ? "Detaylı değerleme raporu — uzman incelemesi içermez" : "Ekspertiz raporu"}</p>
           <dl className="mt-4 space-y-3 text-sm">
             {([
               ["Rapor numarası", result.rapor_no],

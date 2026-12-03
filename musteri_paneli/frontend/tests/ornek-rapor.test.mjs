@@ -27,7 +27,10 @@ function load(relative) {
     return dependency(name);
   };
   // The helper has no JSX and is shared by the real report components.
-  const adaptedRequire = (name) => name === '@/lib/ekspertizOnDoldurma' ? load('lib/ekspertizOnDoldurma.ts') : require(name);
+  // İndirim durumu ağdan okunur; örnek raporda istek atılmaz.
+  const apiStub = { getValuationDiscountStatus: async () => ({ aktif: false, tutarTl: 0 }) };
+  const adaptedRequire = (name) => name === '@/lib/ekspertizOnDoldurma' ? load('lib/ekspertizOnDoldurma.ts')
+    : name === '@/lib/api' ? apiStub : require(name);
   vm.runInNewContext(source, { module, exports: module.exports, require: adaptedRequire, URL, URLSearchParams }, { filename });
   return module.exports;
 }

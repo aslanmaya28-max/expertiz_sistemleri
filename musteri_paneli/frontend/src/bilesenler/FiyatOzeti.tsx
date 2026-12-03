@@ -94,7 +94,7 @@ export function FiyatAyrintilari({ sonuc }: { sonuc: ValuationResult }) {
             {aiPosition !== null && <span className="yb-ai-marker" data-marker="calculated" style={{ left: `${aiPosition}%` }} />}
             {listingPosition !== null && <span className="yb-listing-marker" data-marker="listing" style={{ left: `${listingPosition}%` }} />}
           </div>
-          <div className="yb-scale-ends"><span>{tl(range.min)}</span><span>{tl(range.max)}</span></div>
+          {/* Uçlarda rakam tekrarlanmaz: adil aralık hemen yukarıda yazıyor (04.12.2026). */}
         </div>
       )}
     </section>

@@ -2,6 +2,7 @@
 from datetime import datetime
 from functools import lru_cache
 import io
+import re
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -43,6 +44,23 @@ EXPERT_ASSESSMENT = {
     'onemli': ('Önemli', ALERT_TEXT, ALERT_BG),
 }
 EXPERT_LINE = 'YerimeBak uzmanı bunu yerinde kontrol eder.'
+def _zero_loss_summary(ozet: str) -> str:
+    """Kayıp sıfırken özetin "kaporta işlemi yok; değer kaybı %0,0" cümlesi kutudaki cümlenin tekrarıdır."""
+    return re.sub(r'^Beyana göre araçta kaporta işlemi yok;[^.]*\.\s*', '', ozet or '').strip()
+
+
+def takip_metni(market: dict) -> str:
+    """Emsallerin piyasa takibinden gelen kısmı; sitedeki DegerlemeSonucu ile aynı metin."""
+    takip, toplam = int(market.get('takipIlanSayisi') or 0), int(market.get('emsalSayisi') or 0)
+    if not takip:
+        return ''
+    if takip >= toplam:
+        return ('Bu emsallerin tamamı YerimeBak piyasa takibinden: ekibimizin ilan sitelerinden derlediği '
+                'güncel ilanlar (tek tek listelenmez).')
+    return (f'Bu emsallerin {takip} tanesi YerimeBak piyasa takibinden (ekibimizin ilan sitelerinden derlediği '
+            f'güncel ilanlar), {toplam - takip} tanesi internetteki ilanlardan.')
+
+
 ZERO_LOSS_TEXT = 'Beyana göre araçta boya/değişen bulunmadığı için değer kaybı 0 TL olarak hesaplanmıştır.'
 
 
@@ -704,6 +722,9 @@ def build_pdf(report, ornek=False, indirim=None):
             # Boş gerekçe listesi "Belirtilmedi" diye gösterilmez (ilan piyasanın altındaysa gerekçe olmaz).
             if key == 'gerekceler' and not value:
                 continue
+            # Pazarlık planı aynı gerekçeleri zaten yazıyor: iki kez basılmaz (04.12.2026).
+            if key == 'gerekceler' and (report.get('pazarlikPlani') or {}).get('gerekceler'):
+                continue
             body_height = sum(measure(item, width=pdf.epw-6)+1 for item in value) if isinstance(value, list) else measure(value)
             ensure(measure(label, True)+body_height+2)
             text(label, True)
@@ -910,8 +931,11 @@ def build_pdf(report, ornek=False, indirim=None):
             (str(k.get('baslik') or '—'), str(k.get('durum') or '—'), _pct(k.get('yuzde', 0), 2), _money(k.get('tutar')))
             for k in loss_items], (3, 2, 1, 2), ('LEFT', 'LEFT', 'RIGHT', 'RIGHT'))
         text(f'Toplam kayıp: {_pct(valuation.get("toplamDegerKaybiYuzde", 0), 2)} • {_money(loss_total)}')
-    if valuation.get('ozet'):
-        text(valuation['ozet'])
+    loss_summary = valuation.get('ozet') or ''
+    if not loss_total:
+        loss_summary = _zero_loss_summary(loss_summary)
+    if loss_summary:
+        text(loss_summary)
 
     transition = market.get('gecisYili')
     if transition:
@@ -957,9 +981,8 @@ def build_pdf(report, ornek=False, indirim=None):
     fix = market.get('duzeltme') or {}
     label = ' (bu araca göre)' if fix else ''
     text(f'{market.get("emsalSayisi", 0)} emsal • Ortalama{label}: {_money(market.get("ortalama"))} • Orta fiyat{label}: {_money(market.get("medyan"))}')
-    if market.get('takipIlanSayisi'):
-        text(f"Bu değerlendirmede YerimeBak piyasa takibinden {market['takipIlanSayisi']} ilan da kullanıldı.",
-             size=9, color=MUTED)
+    if takip_metni(market):
+        text(takip_metni(market), size=9, color=MUTED)
     if fix:
         rate = fix.get('yillikOran')
         note = (f"İlan fiyatları yılda {_pct(rate * 100 if isinstance(rate, (int, float)) else None)} değer kaybı ve "

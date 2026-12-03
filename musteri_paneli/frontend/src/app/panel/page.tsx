@@ -278,7 +278,7 @@ export default function MusteriPaneli() {
 
           {activeTab === "raporlar" && (
             <PanelSection title="Raporlarim" count={reports.length}>
-              <Link href="/panel/degerlemeler" className="text-sm font-semibold text-birincil underline">Kredili değerleme raporlarım</Link>
+              <Link href="/panel/degerlemeler" className="text-sm font-semibold text-birincil underline">Değerleme raporlarım</Link>
               {reports.length === 0 ? <EmptyState text="Yayinlanan raporunuz hazir oldugunda burada gorunur." /> : reports.map((report) => <ReportRow key={report.id} report={report} />)}
             </PanelSection>
           )}

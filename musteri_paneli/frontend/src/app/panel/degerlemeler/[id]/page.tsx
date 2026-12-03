@@ -47,7 +47,7 @@ export default function DegerlemeDetayi() {
 
   return <main className="yb-dashboard yb-saved-page mx-auto max-w-4xl px-4 py-10">
     <Link href="/panel/degerlemeler" className="text-birincil underline">Raporlarım</Link>
-    <h1 className="mt-4 text-3xl font-bold text-metin-birincil">Kredili değerleme raporu</h1>
+    <h1 className="mt-4 text-3xl font-bold text-metin-birincil">Detaylı değerleme raporu</h1>
     {authLoading ? <p role="status" className="mt-6">Yükleniyor…</p> : !user ? <Link href="/giris" className="mt-6 block text-birincil underline">Raporunuzu görmek için giriş yapın</Link> : <>
       {error && <p role="alert" className="mt-6 text-red-700">{error}</p>}
       {!report && !error && <p role="status" className="mt-6">Rapor yükleniyor…</p>}

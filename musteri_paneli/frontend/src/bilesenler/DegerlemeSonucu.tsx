@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { ValuationResult } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { getValuationDiscountStatus, type ValuationResult } from "@/lib/api";
 import { ekspertizTalepAdresi, guvenliWebAdresi } from "@/lib/ekspertizOnDoldurma";
 import RaporBasligi from "./RaporBasligi";
 import FiyatOzeti, { FiyatAyrintilari, bineYuvarla, piyasaDegeriHesapla } from "./FiyatOzeti";
@@ -11,6 +12,20 @@ import { AkilliAliciBolumleri, GecisYiliKutusu, SonrakiAdim } from "./AkilliAlic
 /** Türkçe yüzde: %25,1 (eskiden "25.1%" ve "-%14.0" görünüyordu). */
 function yuzde(value?: number | null) {
   return "%" + new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 }).format(value ?? 0);
+}
+
+/** Kayıp sıfırken özetin "kaporta işlemi yok; değer kaybı %0,0" cümlesi kutudaki cümlenin tekrarıdır (PDF ile aynı). */
+export function sifirKayipOzeti(ozet?: string | null) {
+  return (ozet || "").replace(/^Beyana göre araçta kaporta işlemi yok;[^.]*\.\s*/, "").trim();
+}
+
+/** Emsallerin piyasa takibinden gelen kısmı (PDF'teki takip_metni ile aynı). */
+export function takipMetni(takip: number, toplam: number) {
+  if (!takip) return "";
+  if (takip >= toplam) {
+    return "Bu emsallerin tamamı YerimeBak piyasa takibinden: ekibimizin ilan sitelerinden derlediği güncel ilanlar (tek tek listelenmez).";
+  }
+  return `Bu emsallerin ${takip} tanesi YerimeBak piyasa takibinden (ekibimizin ilan sitelerinden derlediği güncel ilanlar), ${toplam - takip} tanesi internetteki ilanlardan.`;
 }
 
 function tl(value?: number | null) {
@@ -65,7 +80,8 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
         <AkilliAliciBolumleri sonuc={sonuc} bolum="plan" />
         {ozet && <section className="yb-report-card yb-next-action" aria-label="Şimdi ne yapmalı?">
           <h2><Ikon ad="ampul" />Şimdi ne yapmalı?</h2><p>{ozet.simdiNeYapmali}</p>
-          {ozet.pazarlikGerekceleri.length > 0 && <><h3>Pazarlık gerekçeleri</h3><ul className="list-disc space-y-1 pl-5">{ozet.pazarlikGerekceleri.map((g) => <li key={g}>{g}</li>)}</ul></>}
+          {/* Pazarlık planı aynı gerekçeleri "Gerekçeleriniz" başlığıyla zaten gösteriyor (04.12.2026). */}
+          {ozet.pazarlikGerekceleri.length > 0 && !(pazarlikPlani?.gerekceler?.length) && <><h3>Pazarlık gerekçeleri</h3><ul className="list-disc space-y-1 pl-5">{ozet.pazarlikGerekceleri.map((g) => <li key={g}>{g}</li>)}</ul></>}
         </section>}
       </div>
       <AkilliAliciBolumleri sonuc={sonuc} bolum="mesaj" />
@@ -117,7 +133,9 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
             </table>
           </>
         )}
-        {degerleme.ozet && <p className="mt-3 text-sm text-metin-ikincil">{degerleme.ozet}</p>}
+        {(degerKaybiTutar === 0 ? sifirKayipOzeti(degerleme.ozet) : degerleme.ozet) && (
+          <p className="mt-3 text-sm text-metin-ikincil">{degerKaybiTutar === 0 ? sifirKayipOzeti(degerleme.ozet) : degerleme.ozet}</p>
+        )}
       </section>
 
       {piyasa.gecisYili && <GecisYiliKutusu gecis={piyasa.gecisYili} />}
@@ -130,11 +148,11 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
           <p className="mt-2 text-sm text-metin-ikincil">{piyasa.emsalSayisi} benzer ilan bulundu; 5&apos;ten az olduğu için fiyatlar yön göstericidir.</p>
         )}
         <p className="mt-2 text-sm text-metin-ikincil">
-          {piyasa.emsalSayisi} güncel emsal ilan ({piyasa.hasarsizEmsalSayisi ?? 0} hasarsız). Ortalama{piyasa.duzeltme ? " (bu araca göre)" : ""} {tl(piyasa.ortalama)}, orta fiyat {tl(piyasa.medyan)},
+          {piyasa.emsalSayisi} güncel emsal ilan{(piyasa.hasarsizEmsalSayisi ?? 0) > 0 ? ` (${piyasa.hasarsizEmsalSayisi} tanesi hasarsız)` : ""}. Ortalama{piyasa.duzeltme ? " (bu araca göre)" : ""} {tl(piyasa.ortalama)}, orta fiyat {tl(piyasa.medyan)},
           aralık {tl(piyasa.min)} – {tl(piyasa.max)}.
         </p>
         {(piyasa.takipIlanSayisi ?? 0) > 0 && (
-          <p className="mt-2 text-xs text-metin-ikincil">Bu değerlendirmede YerimeBak piyasa takibinden {piyasa.takipIlanSayisi} ilan da kullanıldı.</p>
+          <p className="mt-2 text-xs text-metin-ikincil">{takipMetni(piyasa.takipIlanSayisi ?? 0, piyasa.emsalSayisi)}</p>
         )}
         {piyasa.duzeltme && (
           <p className="mt-2 text-xs text-metin-ikincil">
@@ -339,7 +357,16 @@ const KONUM_KISA: Record<string, string> = {
 
 /** Modül 8: Rapor ücreti indirimi ROI kutusu (yalnız ekspertiz aktifken) ve kişisel verisiz paylaşım özeti. */
 function RoiVePaylasim({ sonuc, ornek }: { sonuc: ValuationResult; ornek: boolean }) {
-  const { arac, degerleme, ozet, pazarlikPlani: plan, rapor, raporIndirimi } = sonuc;
+  const { arac, degerleme, ozet, pazarlikPlani: plan, rapor } = sonuc;
+  // İndirim durumu analiz cevabında yok; ayrı uç noktadan okunur (04.12.2026: kutu sitede hiç görünmüyordu).
+  const [okunanIndirim, setOkunanIndirim] = useState<{ aktif: boolean; tutarTl: number } | null>(null);
+  useEffect(() => {
+    if (ornek || sonuc.raporIndirimi) return;
+    let iptal = false;
+    getValuationDiscountStatus().then((d) => { if (!iptal) setOkunanIndirim(d); }).catch(() => {});
+    return () => { iptal = true; };
+  }, [ornek, sonuc.raporIndirimi]);
+  const raporIndirimi = sonuc.raporIndirimi ?? okunanIndirim;
   const piyasaDegeri = piyasaDegeriHesapla(degerleme);
   const sonTeklif = plan?.sonTeklif ?? plan?.hedefFiyat ?? degerleme.tavsiyeFiyat;
   const fmt = (n?: number | null) => n == null ? "-" : new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(n);

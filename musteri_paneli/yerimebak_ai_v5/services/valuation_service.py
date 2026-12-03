@@ -125,6 +125,20 @@ def generation_choices(brand: str, model: str, year: int) -> Dict[str, Any]:
     return {"gecisYili": len(options) > 1, "kasa": gen.get("kasa"), "secenekler": options}
 
 
+TAKIP_TANIMI = "ekibimizin ilan sitelerinden derlediği güncel ilanlar"
+
+
+def piyasa_kaynak_metni(reference: Dict[str, Any]) -> str:
+    """Rapordaki "Piyasa değeri" kaynağı: emsallerin gerçek kaynağı (04.12.2026). Seat Arona raporunda
+    emsallerin tamamı piyasa takibinden geldiği halde "kaynak sayfada doğrulanan ilanlar" yazıyordu."""
+    count, takip = int(reference.get("count") or 0), int(reference.get("manual_count") or 0)
+    if takip and takip >= count:
+        return f"YerimeBak piyasa takibi: {TAKIP_TANIMI}"
+    if takip:
+        return "Fiyatı kaynak sayfada doğrulanan benzer ilanlar ve YerimeBak piyasa takibi"
+    return "Fiyatı kaynak sayfada doğrulanan benzer ilanlar"
+
+
 def _tl(value: Any) -> str:
     try:
         return f"{int(round(float(value))):,} TL".replace(",", ".")
@@ -326,7 +340,7 @@ def decision_summary(
              "aciklama": "İlan/müşteri beyanı; uzman tarafından doğrulanmadı"},
             {"alan": "Piyasa değeri",
              "kaynak": "internet_ilanlari" if piyasa_kaynagi == "web_listings" else "kayitli_ilanlar",
-             "aciklama": "Fiyatı kaynak sayfada doğrulanan benzer ilanlar" if piyasa_kaynagi == "web_listings"
+             "aciklama": piyasa_kaynak_metni(reference) if piyasa_kaynagi == "web_listings"
              else "Sistemde kayıtlı benzer ilanlar"},
             {"alan": "Değer kaybı, adil fiyat ve son teklif", "kaynak": "hesaplama",
              "aciklama": "Bulguların piyasa değerine etkisiyle hesaplandı"},

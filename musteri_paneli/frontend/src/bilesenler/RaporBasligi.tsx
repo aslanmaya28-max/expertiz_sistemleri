@@ -24,7 +24,7 @@ export default function RaporBasligi({ sonuc, ornek }: { sonuc: ValuationResult;
       </div>
       <div className="yb-report-heading-row">
         <div className="yb-report-vehicle">
-          <span className="yb-report-type"><Ikon ad="belge" />Kredili değerleme raporu — uzman incelemesi içermez.</span>
+          <span className="yb-report-type"><Ikon ad="belge" />Detaylı değerleme raporu — uzman incelemesi içermez.</span>
           <h2>{arac.marka} {arac.model}</h2>
           {arac.paket && <p className="yb-report-package">{arac.paket}</p>}
           {!ornek && rapor && <Link className="yb-report-saved" href={`/panel/degerlemeler/${encodeURIComponent(rapor.id)}`}>Rapor kaydedildi — Raporlarım&apos;da</Link>}

@@ -24,6 +24,7 @@ function load(relative) {
     if (name === './AkilliAliciBolumleri') return load('bilesenler/AkilliAliciBolumleri.tsx');
     if (['./Ikon', './Marka', './RaporBasligi', './FiyatOzeti'].includes(name)) return load(`bilesenler/${name.slice(2)}.tsx`);
     if (name === '@/lib/ekspertizOnDoldurma') return load('lib/ekspertizOnDoldurma.ts');
+    if (name === '@/lib/api') return { getValuationDiscountStatus: async () => ({ aktif: false, tutarTl: 0 }) };
     return dependency(name);
   };
   vm.runInNewContext(source, { module, exports: module.exports, require, URL, URLSearchParams }, { filename });
@@ -322,4 +323,25 @@ test('ROI kutusu yalnız aktifken görünür; paylaşım özeti kişisel veri ve
     sonuc: { ...designed, raporIndirimi: { aktif: true, tutarTl: 100 } }, ornek: true,
   }));
   assert.ok(!ornek.includes('Rapor ücreti indirimi'));
+});
+
+test('rapor rötuşları: gerekçe ve değer kaybı cümlesi tekrar etmez, emsal kaynağı doğru yazılır (04.12.2026)', () => {
+  const gerekce = 'Benzer 30 ilanın orta fiyatı (bu araca göre düzeltilmiş) 1.486.698 TL.';
+  const sonuc = {
+    ...designed,
+    piyasa: { ...designed.piyasa, emsalSayisi: 30, hasarsizEmsalSayisi: 0, takipIlanSayisi: 30 },
+    degerleme: { ...designed.degerleme, toplamDegerKaybiTutar: 0,
+      ozet: 'Beyana göre araçta kaporta işlemi yok; bulguların toplam değer kaybı %0,0. Değer kaybı olmadığı için aracın değeri yaklaşık 1.485.000 TL kabul edildi.' },
+    ozet: { ...designed.ozet, pazarlikGerekceleri: [gerekce] },
+    pazarlikPlani: { ...designed.pazarlikPlani, gerekceler: [gerekce] },
+  };
+  const html = render(DegerlemeSonucu, sonuc);
+  assert.equal(html.split(gerekce).length - 1, 1);
+  assert.ok(!html.includes('Pazarlık gerekçeleri'));
+  assert.ok(!html.includes('kaporta işlemi yok'));
+  assert.ok(html.includes('Değer kaybı olmadığı için aracın değeri yaklaşık 1.485.000 TL kabul edildi.'));
+  assert.ok(!html.includes('hasarsız)') && !html.includes('0 tanesi hasarsız'));
+  assert.ok(html.includes('Bu emsallerin tamamı YerimeBak piyasa takibinden'));
+  assert.ok(!html.includes('ilan da kullanıldı'));
+  assert.ok(!html.includes('Kredili'));
 });

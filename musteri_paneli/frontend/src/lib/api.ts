@@ -817,6 +817,11 @@ export function analyzeValuation(payload: ValuationRequestPayload): Promise<Valu
   return fetchAPI<ValuationResult>("/valuation/analyze", { method: "POST", body: JSON.stringify(payload) });
 }
 
+/** Rapor ücreti indirimi (yerinde ekspertizle birlikte aktif): sonuç ekranındaki avantaj kutusu için. */
+export function getValuationDiscountStatus(): Promise<{ aktif: boolean; tutarTl: number }> {
+  return fetchAPI<{ aktif: boolean; tutarTl: number }>("/valuation/discount-status", { cache: "no-store" });
+}
+
 export interface ValuationReportSummary {
   id: string;
   created_at: string;
