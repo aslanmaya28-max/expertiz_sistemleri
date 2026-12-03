@@ -323,3 +323,14 @@ test('ROI kutusu yalnız aktifken görünür; paylaşım özeti kişisel veri ve
   }));
   assert.ok(!ornek.includes('Rapor ücreti indirimi'));
 });
+
+test('satıcı olumsuz dönerse 2. mesaj kopyalanabilir ayrı balonda; eski kayıtta görünmez', () => {
+  const ikinci = 'Anlıyorum; son olarak 1.750.000 TL diyebilirim.';
+  const html = render(DegerlemeSonucu, { ...designed, pazarlikPlani: { ...designed.pazarlikPlani, ikinciMesaj: ikinci } });
+  assert.ok(html.includes('Satıcı olumsuz cevap verirse: 2. mesaj'));
+  assert.equal(html.split('class="yb-seller-bubble"').length - 1, 2);
+  assert.ok(html.includes(`https://wa.me/?text=${encodeURIComponent(ikinci)}`));
+  const eski = render(DegerlemeSonucu, designed);
+  assert.ok(!eski.includes('2. mesaj'));
+  assert.equal(eski.split('class="yb-seller-bubble"').length - 1, 1);
+});

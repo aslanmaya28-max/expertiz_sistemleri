@@ -544,6 +544,8 @@ export interface PazarlikPlani {
   gerekceler: string[];
   kanitIlanlar: { site?: string | null; url?: string | null; fiyat?: number | null; km?: number | null; yil?: number | null; paket?: string | null; vites?: string | null }[];
   saticiMesaji: string;
+  /** Satıcı ilk teklife olumsuz dönerse gönderilecek mesaj (son teklif rakamıyla). Eski raporlarda yok. */
+  ikinciMesaj?: string | null;
   uyari?: string | null;
 }
 

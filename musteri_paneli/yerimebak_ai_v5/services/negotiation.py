@@ -97,30 +97,31 @@ def _evidence(reference: Dict[str, Any], price: float, year: Optional[int], limi
              "km": s.get("km"), "yil": s.get("year")} for s in samples[:limit]]
 
 
+def _ikinci_mesaj(son_teklif: float) -> str:
+    """Satıcı ilk mesaja olumsuz cevap verirse gönderilecek mesaj (04.12.2026).
+
+    Aynı samimi ton; rakam son teklif (masadan kalkma sınırı). Kredi/nakit lafı yok, baskı yok."""
+    return (f"Anlıyorum, aracınıza değer vermeniz çok normal. Sizi daha fazla uğraştırmak istemem; son olarak "
+            f"{_tl(son_teklif)} diyebilirim, benim çıkabileceğim en üst rakam bu. Uygun görürseniz bu hafta gelip "
+            f"aracı göreyim, ekspertizden sonra uzatmadan işi bitirelim. Olmazsa da hiç sorun değil, şimdiden "
+            f"hayırlı satışlar dilerim.")
+
+
 def _satici_mesaji(vehicle_title: str, year: Optional[int], km: Optional[int], acilis: float,
                    hasarli: bool = False) -> str:
-    """Satıcıya gönderilecek mesaj: gerçek bir alıcının yazdığı gibi sıcak, kısa ve ikna edici (04.12.2026).
+    """Satıcıya gönderilecek mesaj: kullanıcının kendi yazdığı metin, birebir (04.12.2026).
 
-    Robot/rapor dili yok ("karşılaştırdım", "net rakam söylemek istedim" gibi). Satıcının işine yarayan şeyler
-    öne çıkar: nakit, kredi/takas yok, masraflar alıcıda, hızlı bitiş. Rakam bir kez ve yumuşak söylenir;
-    başka ilan ya da piyasa rakamı yazılmaz (satıcıyı savunmaya iter). Yıl/km yalnız aracın kendi bilgisidir."""
+    Kredi ve nakit lafı yok (ödeme satıcının IBAN'ına FAST ile yapılır). Başka ilan ya da piyasa rakamı
+    yazılmaz. Yıl kullanılmaz; km yalnız aracın kendi bilgisi biliniyorsa "km aralığında" denir."""
+    del year  # İmza çağıranlar için korunuyor; kullanıcı metninde yıl geçmiyor.
     ad = re.sub(r"^\s*\d{4}\s+", "", vehicle_title or "").strip() or "araç"
-    ozellik = []
-    if year:
-        ozellik.append(f"{int(year)} model")
-    if km:
-        ozellik.append(f"{int(km):,} km".replace(",", "."))
-    giris = f"Merhaba, iyi günler. {ad} ilanınızı gördüm"
-    giris += (f"; {' ve '.join(ozellik)} olması tam aradığım gibi." if ozellik
-              else ", açıkçası gözüm araca takıldı.")
-    giris += (" Bir süredir bu modele bakıyorum, ilandaki boya/değişen bilgisini de okudum, ona göre düşündüm."
-              if hasarli else " Bir süredir bu modele bakıyorum, sizinki gözüme en derli toplu görünenlerden biri oldu.")
-    odeme = ("Açık konuşayım: kredi ya da takas gibi bir işim yok, ödemeyi nakit yaparım. Ekspertiz ve noter "
-             "masrafları da benden; anlaşırsak sizi hiç yormadan aynı hafta işi bitirebiliriz.")
-    teklif = (f"Aklımdaki rakam {_tl(acilis)}. Uygun görürseniz gelip aracı göreyim, ekspertizini yaptırırım; "
-              f"her şey ilandaki gibiyse pazarlığı uzatmadan el sıkışırız.")
-    kapanis = "Ne dersiniz? Uymazsa da hiç sorun değil, kısa bir dönüş yaparsanız sevinirim. Kolay gelsin."
-    return "\n\n".join([giris, odeme, teklif, kapanis])
+    uygun = "aradığım model ve km aralığında" if km else "aradığım model"
+    bakis = " İlandaki boya/değişen bilgisini de gördüm, onu da hesaba kattım." if hasarli else ""
+    return (f"Merhaba, iyi günler. {ad} ilanınızı gördüm, aracınız {uygun}. Açık konuşayım: takas gibi bir işim "
+            f"yok, anlaşırsak sizi hiç yormadan aynı hafta işi bitirebiliriz.{bakis} Aklımdaki rakam {_tl(acilis)}. "
+            f"Amacım malınızı öldürmek değil, mevcut ekonomi ve enflasyon şartlarına göre bir değerlendirme. Uygun "
+            f"görürseniz gelip aracı göreyim, ekspertizini yaptırayım; her şey ilandaki gibiyse pazarlığı uzatmadan "
+            f"el sıkışırız. Ne dersiniz? Uymazsa da hiç sorun değil, dönüş yaparsanız sevinirim. Kolay gelsin.")
 
 
 def build_plan(
@@ -226,7 +227,7 @@ def build_plan(
         ]
     else:
         adimlar = [
-            f"{_tl(acilis)} teklifiyle açın; nakit ve hızlı ödeme yapabileceğinizi söyleyin.",
+            f"{_tl(acilis)} teklifiyle açın; takas istemediğinizi ve işi aynı hafta bitirebileceğinizi söyleyin.",
             "Karşı teklif gelirse bakım ve hasar gerekçelerinizi sakin bir dille paylaşın.",
             f"Son teklifiniz {_tl(hedef)}: masadan kalkma sınırınız budur, bunun üstüne çıkmayın.",
             "Son fiyatı ekspertiz sonucuna bağlayın: incelemede beyan dışı hasar çıkarsa fiyat yeniden konuşulur.",
@@ -234,6 +235,7 @@ def build_plan(
 
     mesaj = _satici_mesaji(vehicle_title, vehicle_year, vehicle_km, acilis,
                            hasarli=any((k.get("tutar") or 0) > 0 for k in kalemler))
+    ikinci_mesaj = _ikinci_mesaj(hedef)
 
     uyari = None
     if confidence_level == "dusuk":
@@ -260,5 +262,7 @@ def build_plan(
         "gerekceler": gerekceler[:4],
         "kanitIlanlar": kanitlar,
         "saticiMesaji": mesaj,
+        # Satıcı ilk teklife olumsuz dönerse (04.12.2026): son teklif rakamıyla ikinci mesaj.
+        "ikinciMesaj": ikinci_mesaj,
         "uyari": uyari,
     }

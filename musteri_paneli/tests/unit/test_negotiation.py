@@ -106,7 +106,7 @@ def test_gerekce_yoksa_mesaj_uydurma_gerekce_yazmaz():
                    reference={"count": 5, "market_median_price": 1_050_000, "samples": []}, kalemler=[],
                    confidence_level="yuksek", vehicle_title="2022 Fiat Egea")
     assert p["gerekceler"] == []
-    assert "ekspertizini yaptırırım" in p["saticiMesaji"] and "1.050.000" not in p["saticiMesaji"]
+    assert "ekspertizini yaptırayım" in p["saticiMesaji"] and "1.050.000" not in p["saticiMesaji"]
     assert p["hedefFiyat"] < 1_000_000
 
 
@@ -127,26 +127,22 @@ def test_son_fiyat_her_durumda_ilanin_en_az_10_bin_tl_altinda():
 
 
 def test_satici_mesaji_kullanici_metni_kalibinda():
-    # Kullanıcı isteği (04.12.2026): robot gibi değil, insan yazmış gibi sıcak ve ikna edici; tek rakam, gerekçe listesi yok.
+    # Kullanıcının kendi yazdığı metin, birebir (04.12.2026). Kredi/nakit lafı yok: ödeme IBAN'a FAST.
     from yerimebak_ai_v5.services.negotiation import _satici_mesaji
     m = _satici_mesaji("2025 Skoda Kamiq", 2025, 18_000, 1_705_000)
-    assert m.split("\n\n") == [
-        "Merhaba, iyi günler. Skoda Kamiq ilanınızı gördüm; 2025 model ve 18.000 km olması tam aradığım gibi. "
-        "Bir süredir bu modele bakıyorum, sizinki gözüme en derli toplu görünenlerden biri oldu.",
-        # Satıcının işine yarayanlar: nakit, kredi/takas yok, masraflar alıcıda, hızlı bitiş. Başka ilan gösterilmez.
-        "Açık konuşayım: kredi ya da takas gibi bir işim yok, ödemeyi nakit yaparım. Ekspertiz ve noter masrafları "
-        "da benden; anlaşırsak sizi hiç yormadan aynı hafta işi bitirebiliriz.",
-        "Aklımdaki rakam 1.705.000 TL. Uygun görürseniz gelip aracı göreyim, ekspertizini yaptırırım; her şey "
-        "ilandaki gibiyse pazarlığı uzatmadan el sıkışırız.",
-        "Ne dersiniz? Uymazsa da hiç sorun değil, kısa bir dönüş yaparsanız sevinirim. Kolay gelsin.",
-    ]
-    # Robot/rapor dili geri gelmesin.
-    for kalip in ("karşılaştırdım", "net bir rakam", "alım tarafında", "aradığım özellikler", "ortak bir noktada"):
+    assert m == (
+        "Merhaba, iyi günler. Skoda Kamiq ilanınızı gördüm, aracınız aradığım model ve km aralığında. Açık "
+        "konuşayım: takas gibi bir işim yok, anlaşırsak sizi hiç yormadan aynı hafta işi bitirebiliriz. Aklımdaki "
+        "rakam 1.705.000 TL. Amacım malınızı öldürmek değil, mevcut ekonomi ve enflasyon şartlarına göre bir "
+        "değerlendirme. Uygun görürseniz gelip aracı göreyim, ekspertizini yaptırayım; her şey ilandaki gibiyse "
+        "pazarlığı uzatmadan el sıkışırız. Ne dersiniz? Uymazsa da hiç sorun değil, dönüş yaparsanız sevinirim. "
+        "Kolay gelsin."
+    )
+    for kalip in ("kredi", "nakit", "karşılaştırdım", "net bir rakam", "alım tarafında", "ortak bir noktada"):
         assert kalip not in m
     tek = _satici_mesaji("2019 Fiat Egea", 2019, None, 627_000, hasarli=True)
-    assert "2019 model olması tam aradığım gibi." in tek and "boya/değişen bilgisini" in tek
-    assert "derli toplu" not in tek
-    assert "gözüm araca takıldı" in _satici_mesaji("Fiat Egea", None, None, 627_000)
+    assert "aracınız aradığım model." in tek and "km aralığında" not in tek
+    assert "boya/değişen bilgisini de gördüm, onu da hesaba kattım. Aklımdaki rakam 627.000 TL." in tek
     # Planın mesajı emsal ortalama km'sini aracın km'si gibi yazmaz.
     p = _plan(vehicle_km=None)
     assert " km olması" not in p["saticiMesaji"]
@@ -160,4 +156,15 @@ def test_zayif_benzer_ilan_gerekcesi_yok():
                    kalemler=[], confidence_level="yuksek", vehicle_title="2025 Skoda Kamiq", vehicle_year=2025,
                    value=1_810_000)
     assert not any("başlıyor" in g for g in p["gerekceler"])
-    assert p["kanitIlanlar"] and "başlıyor" not in p["saticiMesaji"] and "nakit" in p["saticiMesaji"]
+    assert p["kanitIlanlar"] and "başlıyor" not in p["saticiMesaji"] and "takas" in p["saticiMesaji"]
+
+
+def test_satici_olumsuz_donerse_ikinci_mesaj_son_teklifle():
+    # Kullanıcı isteği (04.12.2026): ilk mesaja olumsuz yanıt gelirse 2. mesaj; rakam son teklif.
+    p = _plan()
+    m2 = p["ikinciMesaj"]
+    assert f"{p['sonTeklif']:,}".replace(",", ".") + " TL" in m2
+    assert f"{p['acilisTeklifi']:,}".replace(",", ".") not in m2
+    assert "en üst rakam" in m2 and "ekspertiz" in m2
+    for kalip in ("kredi", "nakit", "Üst sınır"):
+        assert kalip not in m2

@@ -124,6 +124,25 @@ function KopyalaButonu({ metin, etiket = "Kopyala" }: { metin: string; etiket?: 
   );
 }
 
+function MesajBalonu({ metin }: { metin: string }) {
+  return (
+    <>
+      <div className="yb-seller-bubble"><p className="whitespace-pre-line">{metin}</p></div>
+      <div className="yb-seller-actions">
+        <KopyalaButonu metin={metin} />
+        <a
+          href={`https://wa.me/?text=${encodeURIComponent(metin)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="yb-report-share rounded-lg px-3 py-1.5 text-xs font-semibold"
+        >
+          WhatsApp&apos;ta paylaş
+        </a>
+      </div>
+    </>
+  );
+}
+
 function Kaynaklar({ urller }: { urller?: string[] }) {
   const guvenli = (urller || []).map((u) => guvenliWebAdresi(u)).filter((u): u is string => Boolean(u));
   if (!guvenli.length) return null;
@@ -201,18 +220,12 @@ export function AkilliAliciBolumleri({ sonuc, bolum = "hepsi" }: { sonuc: Valuat
         <section className="yb-report-card yb-seller-message" aria-label="Satıcıya gönderilecek mesaj">
           <h2 className="text-lg font-semibold text-metin-birincil"><Ikon ad="mesaj" />Satıcıya gönderilecek mesaj</h2>
           <p className="yb-seller-message-hint">Kopyalayıp ilan sahibine gönderin; rakam pazarlık planındaki açılış teklifinizdir.</p>
-          <div className="yb-seller-bubble"><p className="whitespace-pre-line">{plan.saticiMesaji}</p></div>
-          <div className="yb-seller-actions">
-            <KopyalaButonu metin={plan.saticiMesaji} />
-            <a
-              href={`https://wa.me/?text=${encodeURIComponent(plan.saticiMesaji)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="yb-report-share rounded-lg px-3 py-1.5 text-xs font-semibold"
-            >
-              WhatsApp&apos;ta paylaş
-            </a>
-          </div>
+          <MesajBalonu metin={plan.saticiMesaji} />
+          {plan.ikinciMesaj && <>
+            <h3 className="yb-seller-second-title">Satıcı olumsuz cevap verirse: 2. mesaj</h3>
+            <p className="yb-seller-message-hint">Rakam son teklifinizdir; bunun üstüne çıkmayın.</p>
+            <MesajBalonu metin={plan.ikinciMesaj} />
+          </>}
         </section>
       )}
 
