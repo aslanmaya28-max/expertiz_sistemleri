@@ -168,10 +168,14 @@ export function AkilliAliciBolumleri({ sonuc, bolum = "hepsi" }: { sonuc: Valuat
           <p className="yb-negotiation-motto">Araç alırken kazanılır.</p>
           {plan.uyari && <p className="mt-2 rounded-lg bg-yellow-50 p-3 text-sm text-yellow-900">{plan.uyari}</p>}
           <div className="yb-negotiation-targets mt-4">
-            {([["Açılış teklifi", plan.acilisTeklifi, false], ["Son teklif fiyatı", sonTeklif, true]] as const).map(([baslik, deger, vurgulu]) => (
+            {([
+              ["Açılış teklifi", plan.acilisTeklifi, false, "Pazarlığı başlatacağınız ilk rakam"],
+              ["Son teklif fiyatı", sonTeklif, true, "Masadan kalkma sınırınız — bu rakamın üzerine çıkmayın"],
+            ] as const).map(([baslik, deger, vurgulu, altYazi]) => (
               <div key={baslik} data-target={vurgulu ? "true" : undefined}>
                 <div className="text-xs text-metin-ikincil">{baslik}</div>
                 <div className="mt-1 text-2xl font-extrabold text-metin-birincil" data-price={vurgulu ? "final-offer" : "opening-offer"}>{tl(deger)}</div>
+                <div className="mt-1 text-xs text-metin-ikincil">{altYazi}</div>
               </div>
             ))}
           </div>
@@ -284,6 +288,15 @@ export function AkilliAliciBolumleri({ sonuc, bolum = "hepsi" }: { sonuc: Valuat
 
       </>}
       {bolum !== "plan" && bolum !== "mesaj" && bolum !== "model" && <>
+      {sonuc.ilkBakis && sonuc.ilkBakis.length > 0 && (
+        <section className="yb-report-card" aria-label="Ekspertizden önce 5 dakikalık ilk bakış">
+          <h2 className="text-lg font-semibold text-metin-birincil">Ekspertizden önce 5 dakikalık ilk bakış</h2>
+          <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-metin-birincil">
+            {sonuc.ilkBakis.map((m) => <li key={m}>{m}</li>)}
+          </ol>
+        </section>
+      )}
+
       {bakim && bakim.length > 0 && (
         <section className="yb-report-card" aria-label="Bakım">
           <h2 className="text-lg font-semibold text-metin-birincil">Bu kilometrede doğrulanacak bakımlar</h2>
@@ -326,8 +339,7 @@ export function SonrakiAdim({ sonuc }: { sonuc: ValuationResult }) {
       <p className="yb-report-final-label">Güvenli alım için uzman incelemesi</p>
       <h2 className="text-lg font-semibold"><Ikon ad="kalkan" />Bu aracı YerimeBak ile yerinde inceletin</h2>
       <p className="mt-2 text-sm text-metin-ikincil">
-        Bu rapor ilan bilgilerine ve internetteki ilanlara dayanır. Boya, değişen, tramer ve bakım geçmişini YerimeBak
-        uzmanının yerinde incelemesiyle doğrulatın; kurumsal ekspertiz raporu ve uzman bulgularıyla değerleme birlikte gelir.
+        Satın almadan önce satıcı beyanlarını aracın başında doğrulatın → YerimeBak Yerinde Ekspertiz Talebi oluşturun
       </p>
       <Link href={ekspertizTalepAdresi(sonuc.arac)} className="yb-button yb-button-mint mt-4">
         Bu aracı yerinde inceletelim <Ikon ad="ok" />

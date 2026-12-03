@@ -332,10 +332,10 @@ def build_pdf(report, ornek=False):
             if lines:
                 pdf.add_page()
 
-    def cards(items, note=None, sizes=None, dark=None, highlight=None):
+    def cards(items, note=None, sizes=None, dark=None, highlight=None, subtitles=None):
         """Fiyat kartları. Köşeli dikdörtgen kalır: PDF–web eşlik testi kartı dikdörtgeninden bulur.
         dark: koyu yeşil kart (ilan fiyatı); highlight: nane kenarlı vurgulu kart (son teklif fiyatı)."""
-        gap, height = 4, 36 if note else 27
+        gap, height = 4, 36 if (note or subtitles) else 27
         width = (pdf.epw-gap*(len(items)-1))/len(items)
         ensure(height+6)
         top, left = pdf.get_y(), pdf.l_margin
@@ -352,7 +352,11 @@ def build_pdf(report, ornek=False):
             pdf.set_y(top+13)
             size = sizes[index] if sizes else 15
             text(value, True, size, WHITE if koyu else BAND, width=width-8, x=x+4.5, line_height=6)
-            if note and index == len(items)-1:
+            sub = subtitles[index] if (subtitles and index < len(subtitles)) else None
+            if sub:
+                pdf.set_y(top+24)
+                text(sub, size=7.5, color=WHITE if koyu else MUTED, width=width-8, x=x+4.5, line_height=3.6)
+            elif note and index == len(items)-1:
                 pdf.set_y(top+25)
                 text(note, size=7.5, color=WHITE if koyu else MUTED, width=width-8, x=x+4.5, line_height=3.5)
         pdf.set_y(top+height+4)
@@ -365,7 +369,7 @@ def build_pdf(report, ornek=False):
         pdf.rect(pdf.l_margin, cta_top, pdf.epw, 34, style='F', round_corners=True, corner_radius=4)
         pdf.set_y(cta_top+5)
         text('Bu aracı YerimeBak ile yerinde inceletin', True, 12.5, WHITE, x=pdf.l_margin+6, width=pdf.epw-12, line_height=6)
-        text('Satın almadan önce ilan beyanlarını ve bakım geçmişini yerinde uzman incelemesiyle doğrulatın. Ekspertiz talebi oluşturun:',
+        text('Satın almadan önce satıcı beyanlarını aracın başında doğrulatın → YerimeBak Yerinde Ekspertiz Talebi oluşturun',
              size=9, color=WHITE, x=pdf.l_margin+6, width=pdf.epw-12, line_height=4.5)
         text('https://www.yerimebak.com.tr/ekspertiz-talebi', True, 9.5, MINT, x=pdf.l_margin+6, width=pdf.epw-12,
              line_height=5, link='https://www.yerimebak.com.tr/ekspertiz-talebi')
@@ -663,10 +667,14 @@ def build_pdf(report, ornek=False):
     market_position = (summary.get('piyasaKonumu') or {}).get('metin')
     if market_position:
         info_box(market_position, fill=LIGHT, accent=BRAND, text_color=BAND, bold=True)
+    if summary.get('kararOzeti'):
+        ensure(measure(summary['kararOzeti'], size=9.5) + 4)
+        text(summary['kararOzeti'], size=9.5, color=INK)
+        pdf.ln(2)
     # Enflasyon bölümüne merak uyandıran tek satırlık ön izleme.
     one_year = ((report.get('getiri') or {}).get('birYil') or {}).get('tahminiDeger')
     if isinstance(one_year, (int, float)) and one_year > 0:
-        text(f'1 yıl sonra tahmini piyasa değeri: {_money(one_year)} (ayrıntı: Enflasyona göre kazanç tahmini)',
+        text(f'Bu aracı son teklif fiyatınızdan alırsanız 1 yıl sonraki tahmini piyasa değeri: {_money(one_year)}',
              True, 9.5, BAND)
 
     # Özet: Piyasaya göre fiyatı ve Adil fiyat satırları kalkar; CTA "En önemli riskler" altına gelir.
@@ -709,7 +717,10 @@ def build_pdf(report, ornek=False):
         cards([
             ('Açılış teklifi', _money(plan.get('acilisTeklifi'))),
             ('Son teklif fiyatı', _money(_final_offer(plan))),
-        ], sizes=[15, 15], highlight=1)
+        ], sizes=[15, 15], highlight=1, subtitles=[
+            'Pazarlığı başlatacağınız ilk rakam',
+            'Masadan kalkma sınırınız — bu rakamın üzerine çıkmayın',
+        ])
         gain = _expected_gain(plan, vehicle.get('ilanFiyati'))
         if gain is not None:
             text('Beklenen kazanç: ' + _gain_text(gain), True, 10, BAND)
@@ -798,6 +809,11 @@ def build_pdf(report, ornek=False):
         if not complaints:
             text('Birden fazla kaynakta tekrarlanan kullanıcı şikâyeti bulunamadı.')
         issue_details(complaints, complaint_details, measure_complaint_block)
+    first_look = report.get('ilkBakis') or []
+    if first_look:
+        heading('Ekspertizden önce 5 dakikalık ilk bakış')
+        for index, check in enumerate(first_look, 1):
+            bullet(check, index)
     if 'bakim' in report:
         heading('Bu kilometrede doğrulanacak bakımlar')
         # Açıklama her maddede aynı: bir kez yazılır, maddeler kısa liste olur.

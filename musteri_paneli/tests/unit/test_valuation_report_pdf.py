@@ -189,10 +189,60 @@ def test_pdf_geri_bildirim_terimleri_ve_bos_paket_vites_sutunu():
         text = '\n'.join(page.extract_text() or '' for page in document.pages)
         first = document.pages[0].extract_text() or ''
     assert 'En önemli risk\n' in text and 'En önemli riskler' not in text
-    assert '1 yıl sonra tahmini piyasa değeri: 1.940.000 TL' in first
+    assert 'Bu aracı son teklif fiyatınızdan alırsanız 1 yıl sonraki tahmini piyasa değeri: 1.940.000 TL' in first
     assert 'Tavsiye alım fiyatı' not in text and 'tavsiye alım fiyatına göre' not in text
     assert 'Son teklif fiyatı' in text.split('Fiyat ayrıntıları')[1]
     assert 'Piyasa altı alım avantajı +60.000 TL' in text and 'Uygun alım' not in text
     assert 'Değer kaybı analizi' in text and 'Değer kaybı tablosu' not in text
     table_header = text.split('Benzer ilanlar')[-1]
     assert 'Paket' not in table_header and 'Vites' not in table_header
+
+
+def test_bolum_a_karar_ozeti_ilk_bakis_ve_pazarlik_alt_yazilari():
+    from yerimebak_ai_v5.services.valuation_service import decision_summary, first_look_checklist
+
+    ref = {'count': 5, 'market_median_price': 1_800_000, 'source': 'web_listings'}
+    deg = {'aiDegeri': 1_810_000, 'adilFiyatAraligi': {'min': 1_720_000, 'max': 1_890_000},
+           'fiyatYorumu': {'farkYuzde': -0.8}, 'kalemler': []}
+    s1 = decision_summary(price=1_795_000, degerleme=deg, recommended=1_750_000, verdict_key='MAKUL',
+                          karar='AL', karar_aciklama='A', confidence=80, flags=[], reference=ref, from_saved_listing=False)
+    s2 = decision_summary(price=1_795_000, degerleme=deg, recommended=1_750_000, verdict_key='MAKUL',
+                          karar='ALMA', karar_aciklama='YALNIZ ADMIN', confidence=30, flags=[{'kod': 'az_emsal', 'mesaj': 'az'}],
+                          reference=ref, from_saved_listing=False)
+    assert s1['ozet']['kararOzeti'] == s2['ozet']['kararOzeti']
+    assert s1['ozet']['piyasaKonumu']['metin'] not in s1['ozet']['kararOzeti']
+    assert 'YALNIZ ADMIN' not in s1['ozet']['kararOzeti']
+
+    benzin_list = first_look_checklist('Benzin')
+    elektrik_list = first_look_checklist('Elektrik')
+    assert len(benzin_list) == 5 and len(elektrik_list) == 5
+    assert any('egzoz' in m.lower() for m in benzin_list)
+    assert not any('egzoz' in m.lower() for m in elektrik_list)
+    assert any('şarj soketi' in m.lower() and 'batarya' in m.lower() for m in elektrik_list)
+
+    report = {
+        'arac': {'marka': 'Skoda', 'model': 'Kamiq', 'yil': 2025, 'km': 18000, 'yakit': 'Benzin', 'vites': 'Otomatik', 'ilanFiyati': 1795000},
+        'degerleme': {'temizPiyasaDegeri': 1810000, 'aiDegeri': 1810000, 'piyasaDegeri': 1810000, 'toplamDegerKaybiTutar': 0,
+                      'tavsiyeFiyat': 1750000, 'adilFiyatAraligi': {'min': 1645000, 'max': 1970000}, 'kalemler': []},
+        'piyasa': {'emsalSayisi': 5, 'ortalama': 1810000, 'medyan': 1810000, 'kaynaklar': []},
+        'ozet': s1['ozet'],
+        'pazarlikPlani': {'acilisTeklifi': 1705000, 'hedefFiyat': 1750000, 'sonTeklif': 1750000, 'ustSinir': 1785000,
+                          'potansiyelKazanc': 45000, 'beklenenKazanc': {'min': 45000, 'max': 90000},
+                          'adimlar': ['1', '2', '3', '4'], 'gerekceler': [], 'kanitIlanlar': [], 'saticiMesaji': 'Merhaba'},
+        'getiri': {'aylikEnflasyonYuzde': 1.0, 'yillikEnflasyonYuzde': 12.7, 'alisFiyati': 1750000,
+                   'altiAy': {'ay': 6, 'tahminiDeger': 1850000, 'getiriTl': 100000, 'getiriYuzde': 5.7},
+                   'birYil': {'ay': 12, 'tahminiDeger': 1940000, 'getiriTl': 190000, 'getiriYuzde': 10.9},
+                   'aciklama': 'Tahmin.'},
+        'ilkBakis': benzin_list,
+        'bakim': [{'baslik': 'Periyodik bakım'}],
+        'rapor': {'id': 'a1', 'report_no': 'YD 2026-000046', 'created_at': '2026-12-03T10:00:00+00:00',
+                  'verification_code': 'YD-BOLUM-A046'},
+    }
+    with pdfplumber.open(io.BytesIO(build_pdf(report))) as doc:
+        text = ' '.join('\n'.join(p.extract_text() or '' for p in doc.pages).split())
+    assert s1['ozet']['kararOzeti'] in text
+    assert 'Bu aracı son teklif fiyatınızdan alırsanız 1 yıl sonraki tahmini piyasa değeri: 1.940.000 TL' in text
+    assert 'Satın almadan önce satıcı beyanlarını aracın başında doğrulatın' in text
+    assert 'Pazarlığı başlatacağınız ilk rakam' in text
+    assert 'Masadan kalkma sınırınız — bu rakamın üzerine çıkmayın' in text
+    assert text.index('Ekspertizden önce 5 dakikalık ilk bakış') < text.index('Bu kilometrede doğrulanacak bakımlar')

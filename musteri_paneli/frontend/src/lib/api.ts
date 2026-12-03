@@ -634,6 +634,7 @@ export interface ValuationResult {
   };
   ozet?: {
     piyasaKonumu: { durum: "altinda" | "uyumlu" | "ustunde"; metin: string };
+    kararOzeti?: string;
     adilFiyat: { min?: number; max?: number };
     riskler: string[];
     pazarlikGerekceleri: string[];
@@ -645,6 +646,7 @@ export interface ValuationResult {
   modelRiskleri?: { riskler: ModelRiski[]; bulunamadi: boolean; mesaj?: string | null; gorunumSurumu?: number };
   kullaniciSikayetleri?: KullaniciSikayeti[];
   bakim?: { baslik: string; aciklama: string; kontrol?: string }[];
+  ilkBakis?: string[];
   saticiSorulari?: string[];
   getiri: null | {
     aylikEnflasyonYuzde: number;

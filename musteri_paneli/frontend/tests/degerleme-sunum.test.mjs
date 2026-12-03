@@ -217,6 +217,9 @@ test('üst sınır hiçbir yerde gösterilmez; son teklif ve beklenen kazanç es
   assert.ok(!html.includes('Potansiyel kazanç'));
   assert.ok(!html.includes('Hedef fiyat'));
   assert.ok(html.includes('Araç alırken kazanılır.'));
+  assert.ok(html.includes('Pazarlığı başlatacağınız ilk rakam'));
+  assert.ok(html.includes('Masadan kalkma sınırınız — bu rakamın üzerine çıkmayın'));
+  assert.ok(html.includes('Satın almadan önce satıcı beyanlarını aracın başında doğrulatın'));
   assert.ok(html.includes('Beklenen kazanç: 450.000 – 495.000 TL'));
   assert.ok(html.includes('Son teklifin altında kaldığınız her tutar doğrudan kazancınızı artırır.'));
   assert.ok(html.includes('Beyana göre araçta boya/değişen bulunmadığı için değer kaybı 0 TL olarak hesaplanmıştır.'));
@@ -289,7 +292,7 @@ test('geri bildirim: tekil risk başlığı, 1 yıl ön izleme, alım avantajı 
   ornek.getiri.aciklama = 'getiri, tavsiye alım fiyatına göre beklenen değer artışıdır.';
   const html = render(DegerlemeSonucu, ornek);
   assert.ok(html.includes('En önemli risk<') && !html.includes('En önemli riskler'));
-  assert.ok(html.includes('1 yıl sonra tahmini piyasa değeri'));
+  assert.ok(html.includes('Bu aracı son teklif fiyatınızdan alırsanız 1 yıl sonraki tahmini piyasa değeri'));
   assert.ok(html.includes('Piyasa altı alım avantajı') && !html.includes('Uygun alım'));
   assert.ok(html.includes('son teklif fiyatına göre') && !html.includes('tavsiye alım fiyatına göre'));
   const tablo = (h) => h.slice(h.indexOf('yb-comparable-table'), h.indexOf('</table>', h.indexOf('yb-comparable-table')));
