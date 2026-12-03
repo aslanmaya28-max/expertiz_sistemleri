@@ -236,7 +236,7 @@ class ValuationPDF(FPDF):
         self.cell(0, 6, f'YerimeBak araç değerleme raporu • sayfa {self.page_no()}/{{nb}}{identity}', align='C')
 
 
-def build_pdf(report, ornek=False):
+def build_pdf(report, ornek=False, indirim=None):
     pdf = ValuationPDF()
     pdf.ornek = ornek
     pdf.verification_code = '' if ornek else report['rapor']['verification_code']
@@ -855,7 +855,7 @@ def build_pdf(report, ornek=False):
         issue_details(complaints, complaint_details, measure_complaint_block)
     first_look = report.get('ilkBakis') or []
     if first_look:
-        heading('Ekspertizden önce 5 dakikalık ilk bakış')
+        heading('5 dakikalık ilk bakış (ekspertiz öncesi)')
         for index, check in enumerate(first_look, 1):
             bullet(check, index)
     if 'bakim' in report:
@@ -972,6 +972,37 @@ def build_pdf(report, ornek=False):
         if legacy_comparable_warning(warning):
             continue
         text(warning)
+
+    # Modül 8: ROI kutusu (yalnız ekspertiz aktifken ve canlı raporda) + Paylaşım özeti (her zaman)
+    if not ornek and isinstance(indirim, dict) and indirim.get('aktif') and isinstance(indirim.get('tutar_tl'), (int, float)) and indirim['tutar_tl'] > 0 and plan:
+        gain_roi = _expected_gain(plan, vehicle.get('ilanFiyati'))
+        if gain_roi is not None:
+            n_tl = _num(indirim['tutar_tl'])
+            rno = identity.get('report_no') or ''
+            roi_text = (
+                f"Bu rapor için ödediğiniz {n_tl} TL karşılığında pazarlık planıyla {_gain_text(gain_roi)} tasarruf "
+                f"potansiyeli elde ettiniz. Aracı almaya karar verirseniz bu rapor numarasıyla ({rno}) "
+                f"YerimeBak Yerinde Ekspertiz'de {n_tl} TL rapor ücretinizi faturanızdan düşüyoruz."
+            )
+            panel('Rapor ücreti indirimi', roi_text, fill=LIGHT, accent=BAND)
+
+    pos_short = {
+        'altinda': 'Piyasanın altında',
+        'uyumlu': 'Piyasayla uyumlu',
+        'ustunde': 'Piyasanın üstünde',
+    }.get((summary.get('piyasaKonumu') or {}).get('durum') or '', '')
+    pkg_part = f" {vehicle['paket']}" if vehicle.get('paket') else ''
+    share_lines = [
+        f"{vehicle.get('yil') or ''} {vehicle.get('marka') or ''} {vehicle.get('model') or ''}{pkg_part} · {_num(vehicle.get('km'))} km".strip(),
+        f"İlan: {_money(vehicle.get('ilanFiyati'))} · YerimeBak piyasa değeri: {_money(_market_value(valuation))}",
+    ]
+    if pos_short:
+        share_lines.append(pos_short)
+    final_offer_share = _final_offer(plan or {}) or valuation.get('tavsiyeFiyat')
+    if final_offer_share:
+        share_lines.append(f"Son teklif önerisi: {_money(final_offer_share)}")
+    share_lines.append('YerimeBak Araç Değerleme Raporu ile analiz edildi')
+    panel('Paylaşım özeti', '\n'.join(share_lines), fill=LIGHT, accent=BRAND)
 
     # 10. Bilgi kaynakları + Dijital doğrulama her zaman kendi temiz son sayfasında başlar.
     if pdf.get_y() > pdf.t_margin + 10:

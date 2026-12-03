@@ -47,7 +47,7 @@ def _as_dict(value: Any) -> Dict[str, Any]:
 
 def summarize(requests: List[Dict[str, Any]], payment_orders: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Ham satirlardan finans ozetini hesaplar (veritabanindan bagimsiz)."""
-    ciro = kdv = net = firma_paketi = 0.0
+    ciro = kdv = net = firma_paketi = degerleme_indirimi = 0.0
     adet = simulasyon_adet = 0
     durumlar: Dict[str, int] = {}
     personel: Dict[str, Dict[str, Any]] = {}
@@ -97,6 +97,7 @@ def summarize(requests: List[Dict[str, Any]], payment_orders: List[Dict[str, Any
         kdv += vergi
         net += kdv_haric
         firma_paketi += paket
+        degerleme_indirimi += _num(row.get("valuation_discount_tl"))
         if row.get("payment_status") == "paid_simulation":
             simulasyon_adet += 1
 
@@ -151,6 +152,7 @@ def summarize(requests: List[Dict[str, Any]], payment_orders: List[Dict[str, Any
             "kdv_tl": round(kdv, 2),
             "net_tl": round(net, 2),
             "firma_paketi_tl": round(firma_paketi, 2),
+            "degerleme_indirimi_tl": round(degerleme_indirimi, 2),
             "simulated_payment_count": simulasyon_adet,
             "report_status_counts": durumlar,
         },
@@ -176,6 +178,7 @@ def get_admin_finance_summary() -> Dict[str, Any]:
             """
             SELECT q.id, q.status, q.payment_status, q.total_tl, q.vat_tl, q.service_fee_tl,
                    q.package_price_tl, q.firm_id, q.firm_name,
+                   COALESCE((to_jsonb(q)->>'valuation_discount_tl')::numeric, 0) AS valuation_discount_tl,
                    r.status AS report_status, r.data AS report_data
             FROM expertiz_requests q
             LEFT JOIN reports r ON r.id::text = q.id

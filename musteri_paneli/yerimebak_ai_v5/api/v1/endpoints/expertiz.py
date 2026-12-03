@@ -60,6 +60,7 @@ class CreateExpertizRequest(BaseModel):
     seller_name: Optional[str] = None
     seller_phone: Optional[str] = None
     not_found_accepted: bool = False
+    valuation_report_no: Optional[str] = None
 
 
 class PricingSettingsRequest(BaseModel):
@@ -173,9 +174,16 @@ async def packages() -> Dict[str, Any]:
 
 
 @router.get("/quote")
-async def quote(firm_id: str, package_id: str) -> Dict[str, Any]:
-    """Hizmet bedeli + paket + KDV toplam tutar (odeme ozeti)."""
-    return _raise_if_error(checkout_service.quote_expertiz(firm_id, package_id))
+async def quote(
+    firm_id: str,
+    package_id: str,
+    valuation_report_no: Optional[str] = None,
+    user: Optional[Dict[str, Any]] = Depends(get_current_user_optional),
+) -> Dict[str, Any]:
+    """Hizmet bedeli + paket + KDV (- varsa değerleme raporu indirimi) toplam tutar."""
+    return _raise_if_error(checkout_service.quote_expertiz(
+        firm_id, package_id, user=user, valuation_report_no=valuation_report_no,
+    ))
 
 
 @router.post("/requests")

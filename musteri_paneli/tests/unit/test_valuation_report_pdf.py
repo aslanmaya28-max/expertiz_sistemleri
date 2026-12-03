@@ -245,4 +245,4 @@ def test_bolum_a_karar_ozeti_ilk_bakis_ve_pazarlik_alt_yazilari():
     assert 'Satın almadan önce satıcı beyanlarını aracın başında doğrulatın' in text
     assert 'Pazarlığı başlatacağınız ilk rakam' in text
     assert 'Masadan kalkma sınırınız — bu rakamın üzerine çıkmayın' in text
-    assert text.index('Ekspertizden önce 5 dakikalık ilk bakış') < text.index('Bu kilometrede doğrulanacak bakımlar')
+    assert text.index('5 dakikalık ilk bakış (ekspertiz öncesi)') < text.index('Bu kilometrede doğrulanacak bakımlar')

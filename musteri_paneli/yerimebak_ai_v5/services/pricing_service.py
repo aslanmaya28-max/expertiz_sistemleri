@@ -22,18 +22,22 @@ VAT_RATE = float(os.getenv("VAT_RATE", "0.20"))
 SETTING_SERVICE_FEE = "service_fee_tl"
 
 
-def expertiz_totals(service_fee: float, package_price: float) -> Dict[str, float]:
+def expertiz_totals(service_fee: float, package_price: float, valuation_discount_tl: float = 0.0) -> Dict[str, float]:
     """Ekspertiz talebi tutarı. KDV yalnız YerimeBak hizmet bedeline eklenir: hizmet bedeli KDV hariç
     ilan edilir, kurumsal firma paketleri ise firmanın kendi sitesindeki KDV dahil fiyatla aktarılır
-    (pakete yeniden KDV eklemek müşteriden iki kez KDV almak olur)."""
+    (pakete yeniden KDV eklemek müşteriden iki kez KDV almak olur).
+    Değerleme raporu indirimi KDV dahil toplamdan ayrı satır olarak düşer."""
     fee = float(service_fee)
     package = float(package_price)
     vat = round(fee * VAT_RATE, 2)
+    gross = round(fee + vat + package, 2)
+    discount = max(0.0, min(round(float(valuation_discount_tl or 0.0), 2), gross))
     return {
         "service_fee_tl": fee,
         "package_price_tl": package,
         "vat_tl": vat,
-        "total_tl": round(fee + vat + package, 2),
+        "valuation_discount_tl": discount,
+        "total_tl": round(gross - discount, 2),
         # Uygulama tutarı kendisi hesaplamaz (köprü 009, 023): hizmet bedeli + KDV, firma paketi hariç.
         "service_fee_incl_vat_tl": round(fee + vat, 2),
     }

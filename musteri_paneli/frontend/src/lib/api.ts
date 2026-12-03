@@ -383,6 +383,7 @@ export interface CreateExpertizRequestPayload {
   city?: string;
   district?: string;
   note?: string;
+  valuation_report_no?: string;
   vehicle?: VehicleInput;
 }
 
@@ -390,6 +391,7 @@ export interface ExpertizTotals {
   service_fee_tl: number;
   package_price_tl: number;
   vat_tl: number;
+  valuation_discount_tl?: number;
   total_tl: number;
 }
 
@@ -656,6 +658,7 @@ export interface ValuationResult {
   bakim?: { baslik: string; aciklama: string; kontrol?: string }[];
   ilkBakis?: string[];
   sahipOlmaMaliyeti?: SahipOlmaMaliyeti | null;
+  raporIndirimi?: { aktif: boolean; tutarTl: number } | null;
   saticiSorulari?: string[];
   getiri: null | {
     aylikEnflasyonYuzde: number;
@@ -675,8 +678,9 @@ export function getExpertizPackages(options?: RequestInit): Promise<ExpertizPack
   return fetchAPI<ExpertizPackagesResponse>("/expertiz/packages", options);
 }
 
-export function getExpertizQuote(firmId: string, packageId: string): Promise<{ success: boolean; totals: ExpertizTotals }> {
-  return fetchAPI(`/expertiz/quote?firm_id=${encodeURIComponent(firmId)}&package_id=${encodeURIComponent(packageId)}`);
+export function getExpertizQuote(firmId: string, packageId: string, valuationReportNo?: string): Promise<{ success: boolean; totals: ExpertizTotals }> {
+  const qs = `firm_id=${encodeURIComponent(firmId)}&package_id=${encodeURIComponent(packageId)}${valuationReportNo ? `&valuation_report_no=${encodeURIComponent(valuationReportNo)}` : ""}`;
+  return fetchAPI(`/expertiz/quote?${qs}`);
 }
 
 export function getExpertizServiceArea(options?: RequestInit): Promise<ExpertizServiceArea> {

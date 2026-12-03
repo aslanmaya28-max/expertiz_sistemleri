@@ -289,8 +289,8 @@ export function AkilliAliciBolumleri({ sonuc, bolum = "hepsi" }: { sonuc: Valuat
       </>}
       {bolum !== "plan" && bolum !== "mesaj" && bolum !== "model" && <>
       {sonuc.ilkBakis && sonuc.ilkBakis.length > 0 && (
-        <section className="yb-report-card" aria-label="Ekspertizden önce 5 dakikalık ilk bakış">
-          <h2 className="text-lg font-semibold text-metin-birincil">Ekspertizden önce 5 dakikalık ilk bakış</h2>
+        <section className="yb-report-card" aria-label="5 dakikalık ilk bakış (ekspertiz öncesi)">
+          <h2 className="text-lg font-semibold text-metin-birincil">5 dakikalık ilk bakış (ekspertiz öncesi)</h2>
           <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-metin-birincil">
             {sonuc.ilkBakis.map((m) => <li key={m}>{m}</li>)}
           </ol>

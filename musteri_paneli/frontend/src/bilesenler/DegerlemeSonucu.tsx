@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import type { ValuationResult } from "@/lib/api";
-import { guvenliWebAdresi } from "@/lib/ekspertizOnDoldurma";
+import { ekspertizTalepAdresi, guvenliWebAdresi } from "@/lib/ekspertizOnDoldurma";
 import RaporBasligi from "./RaporBasligi";
-import FiyatOzeti, { FiyatAyrintilari, bineYuvarla } from "./FiyatOzeti";
+import FiyatOzeti, { FiyatAyrintilari, bineYuvarla, piyasaDegeriHesapla } from "./FiyatOzeti";
 import Ikon from "./Ikon";
 import { AkilliAliciBolumleri, GecisYiliKutusu, SonrakiAdim } from "./AkilliAliciBolumleri";
 
@@ -186,6 +187,8 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
         )}
       </section>
 
+      <RoiVePaylasim sonuc={sonuc} ornek={ornek} />
+
       {bilgiKaynaklari && bilgiKaynaklari.length > 0 && (
         <section className="yb-report-card">
           <h2 className="text-lg font-semibold text-metin-birincil">Bu rapordaki bilgiler nereden geliyor?</h2>
@@ -316,5 +319,71 @@ function SahipOlmaMaliyetiKarti({ maliyet }: { maliyet: SahipOlma }) {
         </div>
       )}
     </section>
+  );
+}
+
+const KONUM_KISA: Record<string, string> = {
+  altinda: "Piyasanın altında",
+  uyumlu: "Piyasayla uyumlu",
+  ustunde: "Piyasanın üstünde",
+};
+
+/** Modül 8: Rapor ücreti indirimi ROI kutusu (yalnız ekspertiz aktifken) ve kişisel verisiz paylaşım özeti. */
+function RoiVePaylasim({ sonuc, ornek }: { sonuc: ValuationResult; ornek: boolean }) {
+  const { arac, degerleme, ozet, pazarlikPlani: plan, rapor, raporIndirimi } = sonuc;
+  const piyasaDegeri = piyasaDegeriHesapla(degerleme);
+  const sonTeklif = plan?.sonTeklif ?? plan?.hedefFiyat ?? degerleme.tavsiyeFiyat;
+  const fmt = (n?: number | null) => n == null ? "-" : new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(n);
+  const konumKisa = ozet?.piyasaKonumu?.durum ? KONUM_KISA[ozet.piyasaKonumu.durum] : "";
+  const satirlar = [
+    `${arac.yil} ${arac.marka} ${arac.model}${arac.paket ? ` ${arac.paket}` : ""} · ${fmt(arac.km)} km`,
+    `İlan: ${fmt(arac.ilanFiyati)} TL · YerimeBak piyasa değeri: ${fmt(piyasaDegeri)} TL`,
+    ...(konumKisa ? [konumKisa] : []),
+    ...(sonTeklif ? [`Son teklif önerisi: ${fmt(sonTeklif)} TL`] : []),
+    "YerimeBak Araç Değerleme Raporu ile analiz edildi",
+  ];
+  const paylasimMetni = satirlar.join("\n");
+
+  const indirimGoster = !ornek && Boolean(raporIndirimi?.aktif && raporIndirimi.tutarTl > 0 && plan);
+  let kazancStr = "";
+  if (indirimGoster && plan) {
+    const low = Math.max(0, plan.beklenenKazanc?.min ?? (arac.ilanFiyati - (plan.sonTeklif ?? plan.hedefFiyat)));
+    const high = Math.max(0, plan.beklenenKazanc?.max ?? (arac.ilanFiyati - plan.acilisTeklifi));
+    const lo = Math.min(low, high);
+    const hi = Math.max(low, high);
+    kazancStr = lo === hi ? `${fmt(lo)} TL` : `${fmt(lo)} – ${fmt(hi)} TL`;
+  }
+
+  return (
+    <>
+      {indirimGoster && raporIndirimi && (
+        <section className="yb-report-card" aria-label="Rapor ücreti indirimi">
+          <h2 className="text-lg font-semibold text-metin-birincil"><Ikon ad="kalkan" />Rapor ücreti indirimi</h2>
+          <p className="mt-2 text-sm text-metin-birincil">
+            Bu rapor için ödediğiniz <strong>{fmt(raporIndirimi.tutarTl)} TL</strong> karşılığında pazarlık planıyla{" "}
+            <strong>{kazancStr}</strong> tasarruf potansiyeli elde ettiniz. Aracı almaya karar verirseniz bu rapor
+            numarasıyla (<strong>{rapor?.report_no || ""}</strong>) YerimeBak Yerinde Ekspertiz&apos;de{" "}
+            <strong>{fmt(raporIndirimi.tutarTl)} TL</strong> rapor ücretinizi faturanızdan düşüyoruz.
+          </p>
+          <Link href={ekspertizTalepAdresi(arac, rapor?.report_no)} className="mt-3 inline-block rounded-lg bg-birincil px-4 py-2 text-xs font-semibold text-white">
+            Bu raporla yerinde ekspertiz
+          </Link>
+        </section>
+      )}
+      <section className="yb-report-card" aria-label="Paylaşım özeti">
+        <h2 className="text-lg font-semibold text-metin-birincil"><Ikon ad="mesaj" />Paylaşım özeti</h2>
+        <pre className="mt-3 whitespace-pre-wrap rounded-lg bg-arkaplan-acik p-4 font-sans text-sm text-metin-birincil">{paylasimMetni}</pre>
+        <div className="mt-3">
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(paylasimMetni)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="yb-report-share inline-block rounded-lg px-3 py-1.5 text-xs font-semibold"
+          >
+            WhatsApp&apos;ta paylaş
+          </a>
+        </div>
+      </section>
+    </>
   );
 }

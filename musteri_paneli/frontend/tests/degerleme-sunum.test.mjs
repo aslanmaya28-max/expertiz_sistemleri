@@ -301,3 +301,25 @@ test('geri bildirim: tekil risk başlığı, 1 yıl ön izleme, alım avantajı 
   const html2 = render(DegerlemeSonucu, dolu);
   assert.ok(tablo(html2).includes('>Paket<') && !tablo(html2).includes('>Vites<'));
 });
+
+test('ROI kutusu yalnız aktifken görünür; paylaşım özeti kişisel veri ve doğrulama kodu içermez', () => {
+  const kapali = render(DegerlemeSonucu, designed);
+  assert.ok(!kapali.includes('Rapor ücreti indirimi'));
+  assert.ok(kapali.includes('Paylaşım özeti'));
+  const share = section(kapali, 'Paylaşım özeti');
+  assert.ok(share.includes('2021 Hyundai Tucson 1.6 CRDi · 66.000 km'));
+  assert.ok(share.includes('Son teklif önerisi: 1.750.000 TL'));
+  assert.ok(share.includes('YerimeBak Araç Değerleme Raporu ile analiz edildi'));
+  assert.ok(share.includes('https://wa.me/?text='));
+  assert.ok(!share.includes('KOD42') && !share.includes('/dogrula/'));
+
+  const acik = render(DegerlemeSonucu, { ...designed, raporIndirimi: { aktif: true, tutarTl: 100 } });
+  assert.ok(acik.includes('Rapor ücreti indirimi'));
+  assert.ok(acik.includes('Bu rapor için ödediğiniz'));
+  assert.ok(acik.includes('reportNo=YD+2026-000042'));
+
+  const ornek = renderToStaticMarkup(React.createElement(DegerlemeSonucu, {
+    sonuc: { ...designed, raporIndirimi: { aktif: true, tutarTl: 100 } }, ornek: true,
+  }));
+  assert.ok(!ornek.includes('Rapor ücreti indirimi'));
+});

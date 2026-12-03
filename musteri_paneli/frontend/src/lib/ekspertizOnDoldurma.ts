@@ -32,6 +32,7 @@ export interface EkspertizOnDoldurma {
   declaredPainted?: string;
   declaredChanged?: string;
   declaredTramer?: string;
+  reportNo?: string;
 }
 
 const METIN_ALANLARI = ["brand", "model", "package", "fuel", "gear"] as const;
@@ -86,11 +87,13 @@ export function ekspertizOnDoldurma(params: URLSearchParams): EkspertizOnDoldurm
   if (degisen) out.declaredChanged = degisen;
   const tramer = tamSayi(params.get("declaredTramer"), 9, 0, 100_000_000);
   if (tramer) out.declaredTramer = tramer;
+  const reportNo = metin(params.get("reportNo"));
+  if (reportNo && reportNo.length <= 40) out.reportNo = reportNo;
   return out;
 }
 
 /** Rapordaki araçtan ön doldurulmuş ekspertiz talep adresi. Beyan yoksa uydurulmaz. */
-export function ekspertizTalepAdresi(arac: RaporAraci): string {
+export function ekspertizTalepAdresi(arac: RaporAraci, reportNo?: string | null): string {
   const params = new URLSearchParams();
   const ekle = (anahtar: string, deger: unknown) => {
     if (deger === null || deger === undefined || deger === "") return;
@@ -111,5 +114,6 @@ export function ekspertizTalepAdresi(arac: RaporAraci): string {
     ekle("declaredChanged", durumlar.filter((d) => d === "degisen").length);
     ekle("declaredTramer", arac.tramerTutari ?? 0);
   }
+  if (reportNo) ekle("reportNo", reportNo);
   return `/ekspertiz-talebi?${params.toString()}`;
 }
