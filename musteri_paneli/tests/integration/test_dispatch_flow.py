@@ -143,7 +143,8 @@ def test_kredili_web_degerleme_onbellek(client, monkeypatch):
     # 3 emsal: dusuk guven -> kesin karar verilmez, egilim bilgi olarak kalir
     assert body["karar"]["sonuc"] == "EK DOĞRULAMA GEREKLİ" and body["karar"]["guvenSeviyesi"] == "dusuk"
     assert body["karar"]["hesaplananEgilim"] in ("AL", "PAZARLIK YAP", "ALMA")
-    assert set(body["ozet"]) == {"piyasaKonumu", "adilFiyat", "riskler", "pazarlikGerekceleri", "simdiNeYapmali"}
+    assert set(body["ozet"]) == {"piyasaKonumu", "adilFiyat", "riskler", "pazarlikGerekceleri", "simdiNeYapmali",
+                                 "kararOzeti"}
     assert any(k["kaynak"] == "musteri_beyani" for k in body["bilgiKaynaklari"])
     assert body["kredi"] == {"dusulen": 1, "kalan": 2}
     assert len(calls) == 6

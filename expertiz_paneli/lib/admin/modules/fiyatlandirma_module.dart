@@ -40,6 +40,7 @@ class _FiyatlandirmaModuleState extends State<FiyatlandirmaModule> {
   double _vatRate = 0.2;
   Map<String, dynamic>? _inflation;
   Map<String, dynamic>? _fuelPrices;
+  Map<String, dynamic>? _fuelAuto;
   List<Map<String, dynamic>> _firms = [];
 
   @override
@@ -82,10 +83,14 @@ class _FiyatlandirmaModuleState extends State<FiyatlandirmaModule> {
       final fuel = r['fuel_prices'] is Map
           ? Map<String, dynamic>.from(r['fuel_prices'] as Map)
           : null;
+      final fuelAuto = r['fuel_prices_auto'] is Map
+          ? Map<String, dynamic>.from(r['fuel_prices_auto'] as Map)
+          : null;
       setState(() {
         _vatRate = (r['vat_rate'] as num?)?.toDouble() ?? 0.2;
         _inflation = inflation;
         _fuelPrices = fuel;
+        _fuelAuto = fuelAuto;
         _firms = _maps(r['firms']);
         _feeController.text = _plain((r['service_fee_tl'] as num?) ?? 0);
         _inflationController.text = inflation == null
@@ -114,6 +119,23 @@ class _FiyatlandirmaModuleState extends State<FiyatlandirmaModule> {
 
   static String _plain(num v) =>
       v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+  /// 72.7 -> "72,70" (pompa fiyatı gösterimi).
+  static String _tl2(num v) => v.toStringAsFixed(2).replaceAll('.', ',');
+
+  String _fuelAutoText() {
+    final auto = _fuelAuto;
+    if (auto == null) {
+      return "Otomatik fiyat henüz çekilmedi; ilk değerlemede Petrol Ofisi/Opet'ten çekilir.";
+    }
+    const etiketler = {'benzin': 'Benzin', 'dizel': 'Dizel', 'lpg': 'LPG'};
+    final parcalar = [
+      for (final e in etiketler.entries)
+        if (auto[e.key] is num) '${e.value} ${_tl2(auto[e.key] as num)}',
+    ];
+    return 'Otomatik (raporlarda kullanılır): ${parcalar.join(' • ')} TL/L • '
+        '${auto['effective_date'] ?? '-'}';
+  }
 
   static double? _parse(String text) =>
       double.tryParse(text.trim().replaceAll('.', '').replaceAll(',', '.'));
@@ -526,16 +548,24 @@ class _FiyatlandirmaModuleState extends State<FiyatlandirmaModule> {
                           fontWeight: FontWeight.bold,
                           color: textColor)),
                   const SizedBox(height: 4),
+                  // Otomatik pompa fiyatı (04.12.2026): raporlar önce bunu kullanır; aşağıdaki alanlar yedektir.
+                  Text(
+                    key: const Key('fuelAutoInfo'),
+                    _fuelAutoText(),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: _fuelAuto == null ? context.renkler.uyari : textColor),
+                  ),
+                  const SizedBox(height: 4),
                   Text(
                     _fuelPrices == null
-                        ? 'Yakıt fiyatı girilmedi: değerleme raporlarında yıllık yakıt gideri satırı gösterilmez.'
-                        : 'Son güncelleme: ${_fuelPrices!['effective_date'] ?? '-'}'
+                        ? 'Elle girilen yedek fiyat yok. Otomatik çekim çalışmazsa ya da elektrik için aşağıdan girebilirsiniz.'
+                        : 'Elle girilen yedek: ${_fuelPrices!['effective_date'] ?? '-'}'
                             '${_fuelPrices!['updated_by'] != null ? ' • ${_fuelPrices!['updated_by']}' : ''}',
                     style: TextStyle(
                         fontSize: 13,
-                        color: _fuelPrices == null
-                            ? context.renkler.uyari
-                            : subColor),
+                        color: subColor),
                   ),
                   const SizedBox(height: 12),
                   Wrap(

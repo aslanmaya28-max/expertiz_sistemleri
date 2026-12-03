@@ -12,6 +12,12 @@ def _eposta_kotasi_test_ortami(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _yakit_fiyati_cekimi_kapali(monkeypatch):
+    # Otomatik pompa fiyatı çekimi testlerde ağa çıkmaz; davranış testleri açıkça açar.
+    monkeypatch.setenv('FUEL_PRICES_AUTO', '0')
+
+
+@pytest.fixture(autouse=True)
 def _ek_masraf_aramasi_kapali(monkeypatch):
     # Yeni ağ sınırı varsayılan testlerde kapalı; davranış testleri açıkça açar.
     monkeypatch.setenv('RISK_COST_SEARCH_LIMIT', '0')

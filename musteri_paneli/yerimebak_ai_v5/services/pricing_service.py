@@ -9,7 +9,7 @@ import os
 import re
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from psycopg2.extras import Json
@@ -216,6 +216,7 @@ def get_pricing_settings() -> Dict[str, Any]:
         fee = _get_setting(cursor, SETTING_SERVICE_FEE) or {}
         inflation = _get_setting(cursor, SETTING_INFLATION)
         fuel_prices = _get_setting(cursor, SETTING_FUEL_PRICES)
+        fuel_auto = _get_setting(cursor, SETTING_FUEL_PRICES_AUTO)
         return {
             "success": True,
             "service_fee_tl": float(fee.get("amount_tl", DEFAULT_SERVICE_FEE_TL)),
@@ -237,13 +238,105 @@ def get_pricing_settings() -> Dict[str, Any]:
                 "updated_at": fuel_prices.get("_updated_at"),
                 "updated_by": fuel_prices.get("_updated_by"),
             },
+            # Otomatik çekilen pompa fiyatı (04.12.2026): raporda önce bu kullanılır; admin değeri yedektir.
+            "fuel_prices_auto": None if not fuel_auto else {
+                "benzin": fuel_auto.get("benzin"),
+                "dizel": fuel_auto.get("dizel"),
+                "lpg": fuel_auto.get("lpg"),
+                "effective_date": fuel_auto.get("effective_date"),
+                "fetched_at": fuel_auto.get("fetched_at"),
+                "note": fuel_auto.get("note") or "",
+            },
         }
     finally:
         DatabaseConfig.return_connection(conn)
 
 
+SETTING_FUEL_PRICES_AUTO = "fuel_prices_auto"
+FUEL_AUTO_REFRESH_HOURS = 12      # bu kadar eski otomatik fiyat yenilenir
+FUEL_AUTO_MAX_AGE_DAYS = 7        # bundan eski otomatik fiyat kullanılmaz (admin değeri/yok)
+FUEL_AUTO_RETRY_MINUTES = 30      # başarısız çekimden sonra kaynağı yormamak için bekleme
+_fuel_last_attempt: Optional[datetime] = None
+_fuel_lock = threading.Lock()
+
+
+def _fuel_auto_enabled() -> bool:
+    return os.getenv("FUEL_PRICES_AUTO", "1").strip().lower() not in ("0", "false", "hayir", "no")
+
+
+def _age_hours(iso: Optional[str]) -> Optional[float]:
+    if not iso:
+        return None
+    try:
+        t = datetime.fromisoformat(str(iso))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - t).total_seconds() / 3600
+
+
+def _read_setting(key: str) -> Optional[Dict[str, Any]]:
+    ensure_schema()
+    conn = DatabaseConfig.get_connection()
+    try:
+        return _get_setting(conn.cursor(), key)
+    finally:
+        DatabaseConfig.return_connection(conn)
+
+
+def refresh_fuel_prices_auto(force: bool = False) -> Optional[Dict[str, Any]]:
+    """Otomatik yakıt fiyatını gerekirse kaynaktan yeniler ve kaydeder; güncel otomatik kaydı döner."""
+    global _fuel_last_attempt
+    auto = _read_setting(SETTING_FUEL_PRICES_AUTO)
+    age = _age_hours((auto or {}).get("fetched_at"))
+    if not force and age is not None and age < FUEL_AUTO_REFRESH_HOURS:
+        return auto
+    if not _fuel_auto_enabled():
+        return auto
+    with _fuel_lock:
+        now = datetime.now(timezone.utc)
+        if not force and _fuel_last_attempt and now - _fuel_last_attempt < timedelta(minutes=FUEL_AUTO_RETRY_MINUTES):
+            return auto
+        _fuel_last_attempt = now
+        from yerimebak_ai_v5.services import fuel_price_feed
+        try:
+            fresh = fuel_price_feed.fetch_current()
+        except Exception:
+            fresh = None
+        if not fresh:
+            return auto
+        conn = DatabaseConfig.get_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                """INSERT INTO system_settings (key, value, updated_at, updated_by) VALUES (%s, %s, NOW(), %s)
+                   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW(),
+                   updated_by = EXCLUDED.updated_by""",
+                (SETTING_FUEL_PRICES_AUTO, Json(fresh), "otomatik"))
+            conn.commit()
+        finally:
+            DatabaseConfig.return_connection(conn)
+        return fresh
+
+
 def get_fuel_prices() -> Optional[Dict[str, Any]]:
-    return get_pricing_settings().get("fuel_prices")
+    """Raporda kullanılacak yakıt fiyatı: önce otomatik (en fazla 7 günlük), eksik kalemde admin değeri."""
+    manual = get_pricing_settings().get("fuel_prices")
+    try:
+        auto = refresh_fuel_prices_auto()
+    except Exception:
+        auto = None
+    age = _age_hours((auto or {}).get("fetched_at"))
+    if not auto or age is None or age > FUEL_AUTO_MAX_AGE_DAYS * 24:
+        return manual
+    result: Dict[str, Any] = {k: auto.get(k) for k in ("benzin", "dizel", "lpg", "elektrik")}
+    for k in ("benzin", "dizel", "lpg", "elektrik"):
+        if not result.get(k) and manual and manual.get(k):
+            result[k] = manual[k]
+    result["effective_date"] = auto.get("effective_date")
+    result["note"] = auto.get("note") or ""
+    return result
 
 
 def get_service_fee_tl() -> float:

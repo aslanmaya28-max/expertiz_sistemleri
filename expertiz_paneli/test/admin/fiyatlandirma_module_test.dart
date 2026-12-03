@@ -105,4 +105,28 @@ void main() {
         {'name': 'Full Paket', 'price': 13000.0, 'features': ['Motor', 'Kaporta']});
     await tester.pump(const Duration(seconds: 1));
   });
+
+  testWidgets('otomatik yakıt fiyatı gösterilir; elle girilen değer yedek olarak anlatılır', (tester) async {
+    final client = MockClient((request) async {
+      if (request.method == 'GET' && request.url.path.endsWith('/expertiz/admin/pricing')) {
+        return _json({
+          ..._pricing(6000),
+          'fuel_prices_auto': {'benzin': 72.7, 'dizel': 91.5, 'lpg': 46.5, 'effective_date': '2026-12-04',
+            'note': 'Petrol Ofisi İstanbul (Avrupa) pompa fiyatı'},
+        });
+      }
+      return _json({'detail': 'Not Found'}, 404);
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: FiyatlandirmaModule(
+          apiService: YerimebakExpertizApiService(baseUrl: 'http://api.test/api/v1', client: client, accessToken: 'a'),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final info = tester.widget<Text>(find.byKey(const Key('fuelAutoInfo'))).data!;
+    expect(info, contains('Benzin 72,70 • Dizel 91,50 • LPG 46,50 TL/L • 2026-12-04'));
+    expect(find.textContaining('Elle girilen yedek fiyat yok'), findsOneWidget);
+  });
 }
