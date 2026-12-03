@@ -46,3 +46,21 @@ def test_onizleme_kayit_ve_tekrar(client, admin_token):
 def test_bos_liste_422(client, admin_token):
     r = client.post('/api/v1/admin/market/manual/preview', headers=_auth(admin_token), json={'text': 'bu bir ilan listesi değil'})
     assert r.status_code == 422
+
+
+def test_ilk_cagri_find_olsa_da_tablolar_kalici_ve_eksik_kaydi_yazilir(client):  # noqa: F811
+    # 04.12.2026: canlıda ilk çağrı find() idi, commit etmiyordu; market_gaps hiç oluşmadı.
+    from yerimebak_ai_v5.core.database_config import DatabaseConfig
+    from yerimebak_ai_v5.services import manual_market
+    conn = DatabaseConfig.get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute('DROP TABLE IF EXISTS market_gaps')
+            cur.execute('DROP TABLE IF EXISTS manual_listings')
+        conn.commit()
+    finally:
+        DatabaseConfig.return_connection(conn)
+    manual_market._schema_ready = False
+    assert manual_market.find({'brand': 'Seat', 'model': 'Arona'}) == []
+    manual_market.log_gap('Seat', 'Arona', 2024, 0)
+    assert any(g['model'] == 'Arona' and g['year'] == 2024 for g in manual_market.gaps())

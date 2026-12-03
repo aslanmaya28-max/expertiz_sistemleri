@@ -91,6 +91,9 @@ def _ensure_schema(cur) -> None:
                 last_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                 PRIMARY KEY (brand, model, year))
         """)
+        # Salt okuyan çağıran (find) commit etmiyordu: tablolar geri alınıp "hazır" işaretleniyor,
+        # canlıda market_gaps hiç oluşmuyordu (04.12.2026). Şema hemen kalıcı yapılır.
+        cur.connection.commit()
         _schema_ready = True
 
 
