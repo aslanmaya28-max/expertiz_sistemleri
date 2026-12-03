@@ -127,21 +127,26 @@ def test_son_fiyat_her_durumda_ilanin_en_az_10_bin_tl_altinda():
 
 
 def test_satici_mesaji_kullanici_metni_kalibinda():
-    # Kullanıcı metni (09.11.2026): samimi, ciddi alıcı; aracın kendi yılı/km'si, tek net rakam, gerekçe listesi yok.
+    # Kullanıcı isteği (04.12.2026): robot gibi değil, insan yazmış gibi sıcak ve ikna edici; tek rakam, gerekçe listesi yok.
     from yerimebak_ai_v5.services.negotiation import _satici_mesaji
     m = _satici_mesaji("2025 Skoda Kamiq", 2025, 18_000, 1_705_000)
     assert m.split("\n\n") == [
-        "Merhaba, Skoda Kamiq ilanınızı gördüm. Araç hoşuma gitti, açıkçası ciddi olarak düşünüyorum. "
-        "Özellikle 2025 model ve 18.000 km olması benim aradığım özellikler.",
-        # Gerekçe emsal/yıl/km karşılaştırması + nakit/hızlı ödeme ve alıcının masrafları; başka ilan gösterilmez.
-        "Benzer ilanları ve aracın yıl/km durumunu karşılaştırdım; ödemeyi nakit ve hızlı yapabilirim, kredi ya da "
-        "takas beklemeniz gerekmez. Ekspertiz, noter/devir ve ilk bakım masrafları da bana ait olacak; bunları "
-        "hesaba katarak size direkt net bir rakam söylemek istedim. 1.705.000 TL civarında anlaşabilirsek gelip "
-        "aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği gibiyse uzatmadan alım tarafında ilerlemek isterim.",
-        "Sizin açınızdan da uygunsa konuşalım, belki ortak bir noktada buluşuruz.",
+        "Merhaba, iyi günler. Skoda Kamiq ilanınızı gördüm; 2025 model ve 18.000 km olması tam aradığım gibi. "
+        "Bir süredir bu modele bakıyorum, sizinki gözüme en derli toplu görünenlerden biri oldu.",
+        # Satıcının işine yarayanlar: nakit, kredi/takas yok, masraflar alıcıda, hızlı bitiş. Başka ilan gösterilmez.
+        "Açık konuşayım: kredi ya da takas gibi bir işim yok, ödemeyi nakit yaparım. Ekspertiz ve noter masrafları "
+        "da benden; anlaşırsak sizi hiç yormadan aynı hafta işi bitirebiliriz.",
+        "Aklımdaki rakam 1.705.000 TL. Uygun görürseniz gelip aracı göreyim, ekspertizini yaptırırım; her şey "
+        "ilandaki gibiyse pazarlığı uzatmadan el sıkışırız.",
+        "Ne dersiniz? Uymazsa da hiç sorun değil, kısa bir dönüş yaparsanız sevinirim. Kolay gelsin.",
     ]
+    # Robot/rapor dili geri gelmesin.
+    for kalip in ("karşılaştırdım", "net bir rakam", "alım tarafında", "aradığım özellikler", "ortak bir noktada"):
+        assert kalip not in m
     tek = _satici_mesaji("2019 Fiat Egea", 2019, None, 627_000, hasarli=True)
-    assert "2019 model olması benim için önemli." in tek and "boya/değişen bilgisini" in tek
+    assert "2019 model olması tam aradığım gibi." in tek and "boya/değişen bilgisini" in tek
+    assert "derli toplu" not in tek
+    assert "gözüm araca takıldı" in _satici_mesaji("Fiat Egea", None, None, 627_000)
     # Planın mesajı emsal ortalama km'sini aracın km'si gibi yazmaz.
     p = _plan(vehicle_km=None)
     assert " km olması" not in p["saticiMesaji"]

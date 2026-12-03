@@ -99,30 +99,28 @@ def _evidence(reference: Dict[str, Any], price: float, year: Optional[int], limi
 
 def _satici_mesaji(vehicle_title: str, year: Optional[int], km: Optional[int], acilis: float,
                    hasarli: bool = False) -> str:
-    """Satıcıya gönderilecek mesaj: samimi, ciddi alıcı tonu, tek net rakam (kullanıcı metni, 09.11.2026).
+    """Satıcıya gönderilecek mesaj: gerçek bir alıcının yazdığı gibi sıcak, kısa ve ikna edici (04.12.2026).
 
-    Gerekçe listesi ve piyasa rakamı yazılmaz; satıcıyı savunmaya iten "şu ilan daha ucuz" dili yerine
-    "piyasaya baktım, net rakamım bu" denir. Yıl/km yalnız aracın kendi bilgisidir (emsal ortalaması değil)."""
+    Robot/rapor dili yok ("karşılaştırdım", "net rakam söylemek istedim" gibi). Satıcının işine yarayan şeyler
+    öne çıkar: nakit, kredi/takas yok, masraflar alıcıda, hızlı bitiş. Rakam bir kez ve yumuşak söylenir;
+    başka ilan ya da piyasa rakamı yazılmaz (satıcıyı savunmaya iter). Yıl/km yalnız aracın kendi bilgisidir."""
     ad = re.sub(r"^\s*\d{4}\s+", "", vehicle_title or "").strip() or "araç"
     ozellik = []
     if year:
         ozellik.append(f"{int(year)} model")
     if km:
         ozellik.append(f"{int(km):,} km".replace(",", "."))
-    giris = f"Merhaba, {ad} ilanınızı gördüm. Araç hoşuma gitti, açıkçası ciddi olarak düşünüyorum."
-    if len(ozellik) == 2:
-        giris += f" Özellikle {' ve '.join(ozellik)} olması benim aradığım özellikler."
-    elif ozellik:
-        giris += f" Özellikle {ozellik[0]} olması benim için önemli."
-    # Gerekçe başka ilan değil (satıcıyı kızdırır, 03.12.2026): emsal/yıl/km karşılaştırması + nakit/hızlı ödeme + masraflar.
-    bakis = (" İlandaki boya/değişen bilgisini de hesaba kattım." if hasarli else "")
-    teklif = (f"Benzer ilanları ve aracın yıl/km durumunu karşılaştırdım; ödemeyi nakit ve hızlı yapabilirim, kredi "
-              f"ya da takas beklemeniz gerekmez. Ekspertiz, noter/devir ve ilk bakım masrafları da bana ait olacak; "
-              f"bunları hesaba katarak size direkt net bir rakam söylemek istedim.{bakis} {_tl(acilis)} civarında "
-              f"anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği gibiyse uzatmadan alım "
-              f"tarafında ilerlemek isterim.")
-    kapanis = "Sizin açınızdan da uygunsa konuşalım, belki ortak bir noktada buluşuruz."
-    return "\n\n".join([giris, teklif, kapanis])
+    giris = f"Merhaba, iyi günler. {ad} ilanınızı gördüm"
+    giris += (f"; {' ve '.join(ozellik)} olması tam aradığım gibi." if ozellik
+              else ", açıkçası gözüm araca takıldı.")
+    giris += (" Bir süredir bu modele bakıyorum, ilandaki boya/değişen bilgisini de okudum, ona göre düşündüm."
+              if hasarli else " Bir süredir bu modele bakıyorum, sizinki gözüme en derli toplu görünenlerden biri oldu.")
+    odeme = ("Açık konuşayım: kredi ya da takas gibi bir işim yok, ödemeyi nakit yaparım. Ekspertiz ve noter "
+             "masrafları da benden; anlaşırsak sizi hiç yormadan aynı hafta işi bitirebiliriz.")
+    teklif = (f"Aklımdaki rakam {_tl(acilis)}. Uygun görürseniz gelip aracı göreyim, ekspertizini yaptırırım; "
+              f"her şey ilandaki gibiyse pazarlığı uzatmadan el sıkışırız.")
+    kapanis = "Ne dersiniz? Uymazsa da hiç sorun değil, kısa bir dönüş yaparsanız sevinirim. Kolay gelsin."
+    return "\n\n".join([giris, odeme, teklif, kapanis])
 
 
 def build_plan(
