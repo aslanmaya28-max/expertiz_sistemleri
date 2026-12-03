@@ -862,6 +862,24 @@ def _analyze_once(user: Dict[str, Any], payload: Dict[str, Any]) -> Dict[str, An
     }
     result["ilkBakis"] = first_look_checklist(fuel)
     result["bakim"] = vehicle_risk.upcoming_maintenance(risk_vehicle, risks)
+    from yerimebak_ai_v5.services import ownership_cost
+    ownership = ownership_cost.build_ownership_cost(
+        brand=brand, model=model, year=year, km=km, package=package, fuel=fuel, hp=hp,
+        piyasa_degeri=ai_value,
+    )
+    if ownership:
+        result["sahipOlmaMaliyeti"] = ownership
+        parts_note = []
+        if ownership.get("mtv"):
+            parts_note.append(f"2026 MTV tarifesi ({ownership['mtv'].get('gecerlilikTarihi')})")
+        if ownership.get("yakit") and ownership["yakit"].get("fiyatTarihi"):
+            parts_note.append(f"yakıt fiyatı {ownership['yakit']['fiyatTarihi']}")
+        parts_note.append("yakıt tüketimi web kaynaklı tahmindir")
+        result["bilgiKaynaklari"].append({
+            "alan": "Yıllık maliyet",
+            "kaynak": "tahmin",
+            "aciklama": "; ".join(parts_note).capitalize(),
+        })
     if parts:
         result["bakim"].insert(0, {
             "baslik": "Değişen / boyalı parçaların kontrolü",

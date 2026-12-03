@@ -779,6 +779,50 @@ def build_pdf(report, ornek=False):
         note = ' · '.join(str(v) for v in (projection.get('kaynak'), tarih) if v)
         text(((note + '. ') if note else '') + _inflation_note(projection.get('aciklama')), size=8.5, color=MUTED)
 
+    # Modül 4: Alırsanız yıllık sabit giderler (yalnız 2026 MTV + yakıt gideri; Enflasyon bölümünden hemen sonra)
+    ownership = report.get('sahipOlmaMaliyeti')
+    if isinstance(ownership, dict):
+        def _range_tl(entry):
+            if not isinstance(entry, dict):
+                return None
+            lo, hi = entry.get('min'), entry.get('max')
+            if not isinstance(lo, (int, float)) or not isinstance(hi, (int, float)):
+                return None
+            return _money(lo) if lo == hi else f'{_num(lo)} – {_num(hi)} TL'
+
+        cost_rows = []
+        cost_sources = []
+        mtv = ownership.get('mtv')
+        if isinstance(mtv, dict) and _range_tl(mtv):
+            cost_rows.append(('MTV (yıllık motorlu taşıtlar vergisi)', _range_tl(mtv), mtv.get('not') or ''))
+            if mtv.get('kaynakUrl'):
+                cost_sources.append(mtv['kaynakUrl'])
+        yakit = ownership.get('yakit')
+        if isinstance(yakit, dict) and _range_tl(yakit):
+            y_note = (f"{_num(yakit.get('yillikKm', 15000))} km × {str(yakit.get('tuketim')).replace('.', ',')} "
+                      f"{yakit.get('birim') or ''} × {str(yakit.get('birimFiyat')).replace('.', ',')} {yakit.get('fiyatBirim') or ''}")
+            if yakit.get('fiyatTarihi'):
+                y_note += f" ({yakit['fiyatTarihi']})"
+            cost_rows.append(('Yıllık yakıt gideri', _range_tl(yakit), y_note))
+            if yakit.get('kaynakUrl'):
+                cost_sources.append(yakit['kaynakUrl'])
+        if cost_rows:
+            heading('Alırsanız yıllık sabit giderler', min_follow=44)
+            table(('Kalem', 'Tahmini tutar', 'Not'), cost_rows, (2.6, 1.9, 3.5), ('LEFT', 'RIGHT', 'LEFT'),
+                  font_size=8.5, padding=1.8, line_height=4.5)
+            toplam = ownership.get('toplam')
+            if isinstance(toplam, dict) and _range_tl(toplam):
+                info_box(f"{toplam.get('etiket') or 'Yaklaşık yıllık toplam'}: {_range_tl(toplam)}",
+                         fill=LIGHT, accent=BRAND, text_color=BAND, bold=True)
+            meta_notes = []
+            if isinstance(mtv, dict) and mtv.get('kaynak'):
+                meta_notes.append(f"MTV: {mtv['kaynak']}")
+            if isinstance(yakit, dict) and yakit.get('fiyatNotu'):
+                meta_notes.append(f"Yakıt: {yakit['fiyatNotu']}")
+            if meta_notes:
+                text(' · '.join(meta_notes), size=8, color=MUTED)
+            source_links(cost_sources)
+
     # Riskler ve şikâyetler
     risks = report.get('modelRiskleri') or {}
     # Eski kayıtlarda düşük güvenli maddeler olabilir; müşteriye gösterilmez.

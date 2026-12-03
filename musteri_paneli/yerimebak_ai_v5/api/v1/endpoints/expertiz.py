@@ -67,6 +67,7 @@ class PricingSettingsRequest(BaseModel):
     vehicle_inflation_monthly_pct: Optional[float] = None
     inflation_note: Optional[str] = None
     inflation_effective_date: Optional[str] = None
+    fuel_prices: Optional[Dict[str, Any]] = None
 
 
 class FirmRequest(BaseModel):

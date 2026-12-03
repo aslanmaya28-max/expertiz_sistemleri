@@ -582,6 +582,14 @@ export interface KullaniciSikayeti {
   uzmanDegerlendirmesi?: UzmanDegerlendirmesi | null;
 }
 
+export interface SahipOlmaMaliyeti {
+  mtv?: { min: number; max: number; yasGrubu?: string; not?: string; kaynak?: string; kaynakUrl?: string; gecerlilikTarihi?: string } | null;
+  yakit?: { min: number; max: number; tuketim?: number; birim?: string; birimFiyat?: number; fiyatBirim?: string; yillikKm?: number; fiyatTarihi?: string | null; fiyatNotu?: string; kaynakUrl?: string } | null;
+  toplam?: { min: number; max: number; etiket?: string; eksikKalemVar?: boolean } | null;
+  mtvTarih?: string | null;
+  yakitTarih?: string | null;
+}
+
 export interface ValuationResult {
   ekspertizRaporu?: { firmaAdi: string | null; raporTarihi: string | null; aciklama: string; bulgular: InspectionFinding[] };
   tekrar?: boolean;
@@ -647,6 +655,7 @@ export interface ValuationResult {
   kullaniciSikayetleri?: KullaniciSikayeti[];
   bakim?: { baslik: string; aciklama: string; kontrol?: string }[];
   ilkBakis?: string[];
+  sahipOlmaMaliyeti?: SahipOlmaMaliyeti | null;
   saticiSorulari?: string[];
   getiri: null | {
     aylikEnflasyonYuzde: number;

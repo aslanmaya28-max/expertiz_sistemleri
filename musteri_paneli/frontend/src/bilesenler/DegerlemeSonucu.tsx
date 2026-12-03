@@ -69,6 +69,7 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
       </div>
       <AkilliAliciBolumleri sonuc={sonuc} bolum="mesaj" />
       {getiri && <GetiriKarti getiri={getiri} />}
+      {sonuc.sahipOlmaMaliyeti && <SahipOlmaMaliyetiKarti maliyet={sonuc.sahipOlmaMaliyeti} />}
       {sonuc.ekspertizRaporu && <section className="rounded-xl border border-kenarlik-acik bg-white p-6" aria-label="Ekspertiz raporundan okunan bulgular">
         <h2 className="text-lg font-semibold">Ekspertiz raporundan okunan bulgular</h2>
         <p className="mt-2 text-sm text-metin-ikincil">{sonuc.ekspertizRaporu.aciklama}</p>
@@ -245,6 +246,75 @@ function GetiriKarti({ getiri }: { getiri: Getiri }) {
       <p className="yb-inflation-note">
         {[getiri.kaynak, getiri.gecerlilikTarihi?.split("T")[0].split("-").reverse().join(".")].filter(Boolean).join(" · ")}{getiri.kaynak || getiri.gecerlilikTarihi ? ". " : ""}{getiri.aciklama?.replace("tavsiye alım fiyatına göre", "son teklif fiyatına göre")}
       </p>
+    </section>
+  );
+}
+
+type SahipOlma = NonNullable<ValuationResult["sahipOlmaMaliyeti"]>;
+
+function aralikTl(entry?: { min: number; max: number } | null): string | null {
+  if (!entry || !Number.isFinite(entry.min) || !Number.isFinite(entry.max)) return null;
+  const fmt = (n: number) => new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(n);
+  return entry.min === entry.max ? `${fmt(entry.min)} TL` : `${fmt(entry.min)} – ${fmt(entry.max)} TL`;
+}
+
+function SahipOlmaMaliyetiKarti({ maliyet }: { maliyet: SahipOlma }) {
+  const mtvTutar = aralikTl(maliyet.mtv);
+  const yakitTutar = aralikTl(maliyet.yakit);
+  const toplamTutar = aralikTl(maliyet.toplam);
+  const satirlar: { kalem: string; tutar: string; not?: string }[] = [];
+  const kaynaklar: string[] = [];
+  if (maliyet.mtv && mtvTutar) {
+    satirlar.push({ kalem: "MTV (yıllık motorlu taşıtlar vergisi)", tutar: mtvTutar, not: maliyet.mtv.not });
+    const u = guvenliWebAdresi(maliyet.mtv.kaynakUrl);
+    if (u) kaynaklar.push(u);
+  }
+  if (maliyet.yakit && yakitTutar) {
+    const km = new Intl.NumberFormat("tr-TR").format(maliyet.yakit.yillikKm ?? 15000);
+    const tuk = String(maliyet.yakit.tuketim ?? "").replace(".", ",");
+    const fiy = String(maliyet.yakit.birimFiyat ?? "").replace(".", ",");
+    const not = `${km} km × ${tuk} ${maliyet.yakit.birim || ""} × ${fiy} ${maliyet.yakit.fiyatBirim || ""}${maliyet.yakit.fiyatTarihi ? ` (${maliyet.yakit.fiyatTarihi})` : ""}`;
+    satirlar.push({ kalem: "Yıllık yakıt gideri", tutar: yakitTutar, not });
+    const u = guvenliWebAdresi(maliyet.yakit.kaynakUrl);
+    if (u) kaynaklar.push(u);
+  }
+  if (satirlar.length === 0) return null;
+
+  return (
+    <section className="yb-report-card" aria-label="Alırsanız yıllık sabit giderler">
+      <h2 className="text-lg font-semibold text-metin-birincil"><Ikon ad="grafik" />Alırsanız yıllık sabit giderler</h2>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-sm">
+          <tbody>
+            {satirlar.map((s) => (
+              <tr key={s.kalem} className="border-t border-kenarlik-acik">
+                <td className="py-2 pr-2 font-medium text-metin-birincil">
+                  {s.kalem}
+                  {s.not && <span className="block text-xs font-normal text-metin-ikincil">{s.not}</span>}
+                </td>
+                <td className="whitespace-nowrap py-2 pl-2 text-right font-semibold text-metin-birincil">{s.tutar}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {toplamTutar && (
+        <p className="yb-market-position-note mt-3">
+          {maliyet.toplam?.etiket || "Yaklaşık yıllık toplam"}: {toplamTutar}
+        </p>
+      )}
+      <p className="mt-2 text-xs text-metin-ikincil">
+        {[maliyet.mtv?.kaynak && `MTV: ${maliyet.mtv.kaynak}`, maliyet.yakit?.fiyatNotu && `Yakıt: ${maliyet.yakit.fiyatNotu}`].filter(Boolean).join(" · ")}
+      </p>
+      {kaynaklar.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-x-2 text-xs">
+          {kaynaklar.map((u, i) => (
+            <a key={`${u}-${i}`} href={u} target="_blank" rel="noopener noreferrer nofollow" className="text-birincil underline">
+              [Kaynak {i + 1}]
+            </a>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

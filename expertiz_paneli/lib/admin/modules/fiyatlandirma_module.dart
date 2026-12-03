@@ -28,12 +28,18 @@ class _FiyatlandirmaModuleState extends State<FiyatlandirmaModule> {
   final _feeController = TextEditingController();
   final _inflationController = TextEditingController();
   final _inflationNoteController = TextEditingController();
+  final _benzinController = TextEditingController();
+  final _dizelController = TextEditingController();
+  final _lpgController = TextEditingController();
+  final _elektrikController = TextEditingController();
+  final _fuelNoteController = TextEditingController();
 
   bool _loading = true;
   bool _saving = false;
   String? _error;
   double _vatRate = 0.2;
   Map<String, dynamic>? _inflation;
+  Map<String, dynamic>? _fuelPrices;
   List<Map<String, dynamic>> _firms = [];
 
   @override
@@ -48,6 +54,11 @@ class _FiyatlandirmaModuleState extends State<FiyatlandirmaModule> {
     _feeController.dispose();
     _inflationController.dispose();
     _inflationNoteController.dispose();
+    _benzinController.dispose();
+    _dizelController.dispose();
+    _lpgController.dispose();
+    _elektrikController.dispose();
+    _fuelNoteController.dispose();
     super.dispose();
   }
 
@@ -68,15 +79,28 @@ class _FiyatlandirmaModuleState extends State<FiyatlandirmaModule> {
       final inflation = r['vehicle_inflation'] is Map
           ? Map<String, dynamic>.from(r['vehicle_inflation'] as Map)
           : null;
+      final fuel = r['fuel_prices'] is Map
+          ? Map<String, dynamic>.from(r['fuel_prices'] as Map)
+          : null;
       setState(() {
         _vatRate = (r['vat_rate'] as num?)?.toDouble() ?? 0.2;
         _inflation = inflation;
+        _fuelPrices = fuel;
         _firms = _maps(r['firms']);
         _feeController.text = _plain((r['service_fee_tl'] as num?) ?? 0);
         _inflationController.text = inflation == null
             ? ''
             : _plain(inflation['monthly_pct'] as num? ?? 0);
         _inflationNoteController.text = inflation?['note']?.toString() ?? '';
+        _benzinController.text =
+            fuel?['benzin'] is num ? _plain(fuel!['benzin'] as num) : '';
+        _dizelController.text =
+            fuel?['dizel'] is num ? _plain(fuel!['dizel'] as num) : '';
+        _lpgController.text =
+            fuel?['lpg'] is num ? _plain(fuel!['lpg'] as num) : '';
+        _elektrikController.text =
+            fuel?['elektrik'] is num ? _plain(fuel!['elektrik'] as num) : '';
+        _fuelNoteController.text = fuel?['note']?.toString() ?? '';
         _loading = false;
       });
     } catch (e) {
@@ -148,6 +172,33 @@ class _FiyatlandirmaModuleState extends State<FiyatlandirmaModule> {
           inflationMonthlyPct: rate,
           inflationNote: _inflationNoteController.text.trim()),
       'Araç enflasyonu güncellendi',
+    );
+  }
+
+  Future<void> _saveFuelPrices() async {
+    double? parseOpt(TextEditingController c) {
+      final t = c.text.trim();
+      if (t.isEmpty) return null;
+      return double.tryParse(t.replaceAll(',', '.'));
+    }
+
+    final benzin = parseOpt(_benzinController);
+    final dizel = parseOpt(_dizelController);
+    final lpg = parseOpt(_lpgController);
+    final elektrik = parseOpt(_elektrikController);
+    if (benzin == null && dizel == null && lpg == null && elektrik == null) {
+      _toast('En az bir yakıt fiyatı girin', error: true);
+      return;
+    }
+    await _run(
+      () => _api.updatePricingSettings(fuelPrices: {
+        'benzin': benzin,
+        'dizel': dizel,
+        'lpg': lpg,
+        'elektrik': elektrik,
+        'note': _fuelNoteController.text.trim(),
+      }),
+      'Yakıt fiyatları güncellendi',
     );
   }
 
@@ -455,6 +506,110 @@ class _FiyatlandirmaModuleState extends State<FiyatlandirmaModule> {
                       style: TextStyle(fontSize: 13, color: subColor),
                     ),
                   ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // GÜNCEL YAKIT FİYATLARI (Modül 4 yıllık maliyet hesabı)
+          YbKart(
+            padding: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Güncel yakıt fiyatları',
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: textColor)),
+                  const SizedBox(height: 4),
+                  Text(
+                    _fuelPrices == null
+                        ? 'Yakıt fiyatı girilmedi: değerleme raporlarında yıllık yakıt gideri satırı gösterilmez.'
+                        : 'Son güncelleme: ${_fuelPrices!['effective_date'] ?? '-'}'
+                            '${_fuelPrices!['updated_by'] != null ? ' • ${_fuelPrices!['updated_by']}' : ''}',
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: _fuelPrices == null
+                            ? context.renkler.uyari
+                            : subColor),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 140,
+                        child: TextField(
+                          key: const Key('fuelBenzinField'),
+                          controller: _benzinController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                              labelText: 'Benzin',
+                              suffixText: 'TL/L',
+                              isDense: true),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 140,
+                        child: TextField(
+                          key: const Key('fuelDizelField'),
+                          controller: _dizelController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                              labelText: 'Dizel',
+                              suffixText: 'TL/L',
+                              isDense: true),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 140,
+                        child: TextField(
+                          key: const Key('fuelLpgField'),
+                          controller: _lpgController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                              labelText: 'LPG',
+                              suffixText: 'TL/L',
+                              isDense: true),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 150,
+                        child: TextField(
+                          key: const Key('fuelElektrikField'),
+                          controller: _elektrikController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                              labelText: 'Elektrik',
+                              suffixText: 'TL/kWh',
+                              isDense: true),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 240,
+                        child: TextField(
+                          controller: _fuelNoteController,
+                          decoration: const InputDecoration(
+                              labelText: 'Kaynak notu (ör. EPDK / Opet)',
+                              isDense: true),
+                        ),
+                      ),
+                      FilledButton(
+                          key: const Key('saveFuelPricesButton'),
+                          onPressed: _saving ? null : _saveFuelPrices,
+                          child: const Text('Yakıt fiyatlarını kaydet')),
+                    ],
+                  ),
                 ],
               ),
             ),

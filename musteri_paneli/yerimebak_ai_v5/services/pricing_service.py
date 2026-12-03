@@ -38,6 +38,7 @@ def expertiz_totals(service_fee: float, package_price: float) -> Dict[str, float
         "service_fee_incl_vat_tl": round(fee + vat, 2),
     }
 SETTING_INFLATION = "vehicle_inflation"
+SETTING_FUEL_PRICES = "fuel_prices"
 
 _schema_lock = threading.Lock()
 _schema_ready = False
@@ -210,6 +211,7 @@ def get_pricing_settings() -> Dict[str, Any]:
         cursor = conn.cursor()
         fee = _get_setting(cursor, SETTING_SERVICE_FEE) or {}
         inflation = _get_setting(cursor, SETTING_INFLATION)
+        fuel_prices = _get_setting(cursor, SETTING_FUEL_PRICES)
         return {
             "success": True,
             "service_fee_tl": float(fee.get("amount_tl", DEFAULT_SERVICE_FEE_TL)),
@@ -221,9 +223,23 @@ def get_pricing_settings() -> Dict[str, Any]:
                 "updated_at": inflation.get("_updated_at"),
                 "updated_by": inflation.get("_updated_by"),
             },
+            "fuel_prices": None if not fuel_prices else {
+                "benzin": fuel_prices.get("benzin"),
+                "dizel": fuel_prices.get("dizel"),
+                "lpg": fuel_prices.get("lpg"),
+                "elektrik": fuel_prices.get("elektrik"),
+                "effective_date": fuel_prices.get("effective_date"),
+                "note": fuel_prices.get("note") or "",
+                "updated_at": fuel_prices.get("_updated_at"),
+                "updated_by": fuel_prices.get("_updated_by"),
+            },
         }
     finally:
         DatabaseConfig.return_connection(conn)
+
+
+def get_fuel_prices() -> Optional[Dict[str, Any]]:
+    return get_pricing_settings().get("fuel_prices")
 
 
 def get_service_fee_tl() -> float:
@@ -235,8 +251,29 @@ def update_pricing_settings(payload: Dict[str, Any], admin: Dict[str, Any]) -> D
     who = str(admin.get("email") or admin.get("id") or "admin")
     fee = payload.get("service_fee_tl")
     inflation = payload.get("vehicle_inflation_monthly_pct")
-    if fee is None and inflation is None:
+    fuel_prices_in = payload.get("fuel_prices")
+    if fee is None and inflation is None and fuel_prices_in is None:
         return _error("Güncellenecek alan yok")
+    clean_fuel: Optional[Dict[str, Any]] = None
+    if fuel_prices_in is not None:
+        if not isinstance(fuel_prices_in, dict):
+            return _error("Yakıt fiyatları nesne olmalı")
+        clean_fuel = {
+            "effective_date": str(fuel_prices_in.get("effective_date") or datetime.now().date().isoformat())[:10],
+            "note": str(fuel_prices_in.get("note") or "")[:300],
+        }
+        for fk in ("benzin", "dizel", "lpg", "elektrik"):
+            raw = fuel_prices_in.get(fk)
+            if raw in (None, ""):
+                clean_fuel[fk] = None
+                continue
+            try:
+                val = float(raw)
+            except (TypeError, ValueError):
+                return _error(f"Geçersiz {fk} fiyatı")
+            if not 0 < val <= 500:
+                return _error(f"{fk} fiyatı 0 - 500 TL aralığında olmalı")
+            clean_fuel[fk] = round(val, 2)
     if fee is not None:
         try:
             fee = float(fee)
@@ -267,6 +304,8 @@ def update_pricing_settings(payload: Dict[str, Any], admin: Dict[str, Any]) -> D
                 "note": str(payload.get("inflation_note") or "")[:300],
                 "effective_date": str(payload.get("inflation_effective_date") or datetime.now().date().isoformat())[:10],
             }), who))
+        if clean_fuel is not None:
+            cursor.execute(upsert, (SETTING_FUEL_PRICES, Json(clean_fuel), who))
         conn.commit()
     finally:
         DatabaseConfig.return_connection(conn)
