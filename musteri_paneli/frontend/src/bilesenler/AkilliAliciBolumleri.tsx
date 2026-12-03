@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import type { SorunKategorisi, SorunOnemi, ValuationResult } from "@/lib/api";
+import type { SorunKategorisi, SorunOnemi, UzmanDegerlendirmesi, ValuationResult } from "@/lib/api";
 import { ekspertizTalepAdresi, guvenliWebAdresi } from "@/lib/ekspertizOnDoldurma";
 import Ikon, { type IkonAdi } from "./Ikon";
 
@@ -31,7 +31,44 @@ const ESKI_SORUN_GRUPLARI: { kategori: SorunKategorisi; baslik: string }[] = [
   { kategori: "trim_kasa", baslik: "Trim, şasi ve kasa" },
 ];
 const ONEM_SIRASI = { yuksek: 0, orta: 1, dusuk: 2 };
-type SorunMaddesi = { baslik: string; kategori?: SorunKategorisi; onem?: SorunOnemi };
+type SorunMaddesi = { baslik: string; kategori?: SorunKategorisi; onem?: SorunOnemi; uzmanDegerlendirmesi?: UzmanDegerlendirmesi | null };
+
+const UZMAN_ROZET: Record<UzmanDegerlendirmesi["etiket"], { etiket: string; sinif: string }> = {
+  normal: { etiket: "Normal karakteristik", sinif: "yb-expert-normal" },
+  kontrol: { etiket: "Kontrol edilmeli", sinif: "yb-expert-kontrol" },
+  onemli: { etiket: "Önemli", sinif: "yb-expert-onemli" },
+};
+
+function UzmanDegerlendirmesiSatiri({ uzman }: { uzman?: UzmanDegerlendirmesi | null }) {
+  if (!uzman || !uzman.metin?.trim()) return null;
+  const rozet = UZMAN_ROZET[uzman.etiket];
+  if (!rozet) return null;
+  return (
+    <p className={`yb-expert-assessment ${rozet.sinif}`}>
+      <strong>{rozet.etiket}</strong> — {uzman.metin}
+    </p>
+  );
+}
+
+function beklenenKazancHesapla(plan: NonNullable<ValuationResult["pazarlikPlani"]>, ilanFiyati?: number | null): { min: number; max: number } | null {
+  if (plan.beklenenKazanc && Number.isFinite(plan.beklenenKazanc.min) && Number.isFinite(plan.beklenenKazanc.max)) {
+    const low = Math.max(0, plan.beklenenKazanc.min);
+    const high = Math.max(0, plan.beklenenKazanc.max);
+    return low <= high ? { min: low, max: high } : { min: high, max: low };
+  }
+  const sonTeklif = typeof plan.sonTeklif === "number" && Number.isFinite(plan.sonTeklif) ? plan.sonTeklif : plan.hedefFiyat;
+  if (typeof ilanFiyati === "number" && Number.isFinite(ilanFiyati) && Number.isFinite(sonTeklif) && Number.isFinite(plan.acilisTeklifi)) {
+    const low = Math.max(0, ilanFiyati - sonTeklif);
+    const high = Math.max(0, ilanFiyati - plan.acilisTeklifi);
+    return low <= high ? { min: low, max: high } : { min: high, max: low };
+  }
+  return null;
+}
+
+function kazancMetni(kazanc: { min: number; max: number }): string {
+  const fmt = (n: number) => new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(n);
+  return kazanc.min === kazanc.max ? `${fmt(kazanc.min)} TL` : `${fmt(kazanc.min)} – ${fmt(kazanc.max)} TL`;
+}
 
 /** Kısmi/eski kayıtlar bölünmez; sıralama her zaman yeni dizide yapılır. */
 function sorunGruplari<T extends SorunMaddesi>(maddeler: T[], modern = false): { baslik?: string; maddeler: T[] }[] {
@@ -90,10 +127,10 @@ function Kaynaklar({ urller }: { urller?: string[] }) {
   const guvenli = (urller || []).map((u) => guvenliWebAdresi(u)).filter((u): u is string => Boolean(u));
   if (!guvenli.length) return null;
   return (
-    <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
+    <div className="mt-1 flex flex-wrap gap-x-2 text-xs">
       {guvenli.map((u, i) => (
         <a key={`${u}-${i}`} href={u} target="_blank" rel="noopener noreferrer nofollow" className="text-birincil underline">
-          Kaynak {i + 1}
+          [Kaynak {i + 1}]
         </a>
       ))}
     </div>
@@ -115,29 +152,33 @@ export function AkilliAliciBolumleri({ sonuc, bolum = "hepsi" }: { sonuc: Valuat
   const uzmanMaddeleri = new Set<SorunMaddesi>([
     ...riskGruplari.flatMap((g) => g.maddeler),
     ...sikayetGruplari.flatMap((g) => g.maddeler),
-  ].filter((m) => m.onem === "yuksek").slice(0, 3));
+  ].filter((m) => m.onem === "yuksek" && !(m.uzmanDegerlendirmesi && m.uzmanDegerlendirmesi.metin?.trim() && UZMAN_ROZET[m.uzmanDegerlendirmesi.etiket])).slice(0, 3));
   const uzmanSatiri = (m: SorunMaddesi) => uzmanMaddeleri.has(m) && (
     <Link href={ekspertizTalepAdresi(sonuc.arac)} className="mt-2 block text-xs text-birincil underline">
       YerimeBak uzmanı bunu yerinde kontrol eder.
     </Link>
   );
+  const sonTeklif = plan ? (typeof plan.sonTeklif === "number" && Number.isFinite(plan.sonTeklif) ? plan.sonTeklif : plan.hedefFiyat) : null;
+  const beklenenKazanc = plan ? beklenenKazancHesapla(plan, sonuc.arac.ilanFiyati) : null;
   return (
     <>
       {(bolum === "hepsi" || bolum === "plan") && plan && (
         <section className="yb-report-card yb-negotiation" aria-label="Pazarlık planı">
           <h2 className="text-lg font-semibold text-metin-birincil"><Ikon ad="etiket" />Pazarlık planı</h2>
+          <p className="yb-negotiation-motto">Araç alırken kazanılır.</p>
           {plan.uyari && <p className="mt-2 rounded-lg bg-yellow-50 p-3 text-sm text-yellow-900">{plan.uyari}</p>}
           <div className="yb-negotiation-targets mt-4">
-            {[["Açılış teklifi", plan.acilisTeklifi], ["Hedef fiyat", plan.hedefFiyat], ["Üst sınırınız", plan.ustSinir]].map(([baslik, deger]) => (
-              <div key={String(baslik)} data-target={baslik === "Hedef fiyat" ? "true" : undefined}>
+            {([["Açılış teklifi", plan.acilisTeklifi, false], ["Son teklif fiyatı", sonTeklif, true]] as const).map(([baslik, deger, vurgulu]) => (
+              <div key={baslik} data-target={vurgulu ? "true" : undefined}>
                 <div className="text-xs text-metin-ikincil">{baslik}</div>
-                <div className="mt-1 text-2xl font-extrabold text-metin-birincil">{tl(deger as number)}</div>
+                <div className="mt-1 text-2xl font-extrabold text-metin-birincil" data-price={vurgulu ? "final-offer" : "opening-offer"}>{tl(deger)}</div>
               </div>
             ))}
           </div>
-          {plan.potansiyelKazanc > 0 && (
-            <p className="mt-3 text-sm text-metin-ikincil">Hedefe ulaşırsanız ilan fiyatına göre yaklaşık <strong>{tl(plan.potansiyelKazanc)}</strong> tasarruf edersiniz.</p>
+          {beklenenKazanc && (
+            <p className="mt-3 text-sm font-semibold text-metin-birincil">Beklenen kazanç: {kazancMetni(beklenenKazanc)}</p>
           )}
+          <p className="mt-1 text-xs text-metin-ikincil">Son teklifin altında kaldığınız her tutar doğrudan kazancınızı artırır.</p>
           <ol className="mt-4 list-decimal space-y-1 pl-5 text-sm text-metin-birincil">
             {plan.adimlar.map((a) => <li key={a}>{a}</li>)}
           </ol>
@@ -145,18 +186,6 @@ export function AkilliAliciBolumleri({ sonuc, bolum = "hepsi" }: { sonuc: Valuat
             <>
               <h3 className="mt-4 text-sm font-semibold text-metin-birincil">Gerekçeleriniz</h3>
               <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-metin-ikincil">{plan.gerekceler.map((g) => <li key={g}>{g}</li>)}</ul>
-            </>
-          )}
-          {plan.kanitIlanlar.length > 0 && (
-            <>
-              <h3 className="mt-4 text-sm font-semibold text-metin-birincil">Satıcıya gösterebileceğiniz benzer ilanlar</h3>
-              <ul className="mt-1 space-y-1 text-sm">
-                {plan.kanitIlanlar.map((k, i) => {
-                  const url = guvenliWebAdresi(k.url);
-                  const metin = `${k.site || "İlan"} • ${k.yil ?? "-"} • ${k.km == null ? "km yok" : new Intl.NumberFormat("tr-TR").format(k.km) + " km"} • ${tl(k.fiyat)}`;
-                  return <li key={`${k.url}-${i}`}>{url ? <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="text-birincil underline">{metin}</a> : metin}</li>;
-                })}
-              </ul>
             </>
           )}
         </section>
@@ -208,6 +237,7 @@ export function AkilliAliciBolumleri({ sonuc, bolum = "hepsi" }: { sonuc: Valuat
                       <span className="yb-risk-evidence">{r.kanitSeviyesi || (r.guven === "yuksek" ? "Resmî kayıt" : "Teknik kaynak")}</span>
                       {r.kilometreUyarisi && <span className="font-semibold text-tehlike">{r.kilometreUyarisi}</span>}
                     </summary><div className="yb-risk-detail">
+                    <UzmanDegerlendirmesiSatiri uzman={r.uzmanDegerlendirmesi} />
                     {r.aciklama && <p className="mt-1 text-metin-ikincil">{r.aciklama}</p>}
                     <dl className="mt-2 grid gap-1 text-metin-ikincil">
                       {r.etkiledigi && <div><dt className="inline font-medium text-metin-birincil">Kimleri etkiler: </dt><dd className="inline">{r.etkiledigi}</dd></div>}
@@ -241,6 +271,7 @@ export function AkilliAliciBolumleri({ sonuc, bolum = "hepsi" }: { sonuc: Valuat
                     <OnemEtiketi onem={s.onem} />
                     <span className="text-xs text-metin-ikincil">Kullanıcı deneyimi</span>
                   </summary><div className="yb-risk-detail">
+                  <UzmanDegerlendirmesiSatiri uzman={s.uzmanDegerlendirmesi} />
                   <p className="mt-1 text-metin-ikincil">{s.aciklama}</p>
                   <p className="mt-2 text-xs text-metin-ikincil">{s.kaynakSayisi} farklı kaynakta geçiyor</p>
                   <Kaynaklar urller={s.kaynaklar} />
@@ -288,12 +319,12 @@ export function AkilliAliciBolumleri({ sonuc, bolum = "hepsi" }: { sonuc: Valuat
   );
 }
 
-/** Raporun sonunda: yerinde ekspertize geçiş (form araç bilgileriyle dolu açılır). */
+/** En önemli risklerin hemen altında: yerinde ekspertize geçiş (form araç bilgileriyle dolu açılır). */
 export function SonrakiAdim({ sonuc }: { sonuc: ValuationResult }) {
   return (
-    <section className="yb-report-final" aria-label="Sonraki adım">
-      <p className="yb-report-final-label">Güvenli alım için son adım</p>
-      <h2 className="text-lg font-semibold"><Ikon ad="kalkan" />Sonraki adım: aracı yerinde inceletin</h2>
+    <section className="yb-report-final" aria-label="Bu aracı YerimeBak ile yerinde inceletin">
+      <p className="yb-report-final-label">Güvenli alım için uzman incelemesi</p>
+      <h2 className="text-lg font-semibold"><Ikon ad="kalkan" />Bu aracı YerimeBak ile yerinde inceletin</h2>
       <p className="mt-2 text-sm text-metin-ikincil">
         Bu rapor ilan bilgilerine ve internetteki ilanlara dayanır. Boya, değişen, tramer ve bakım geçmişini YerimeBak
         uzmanının yerinde incelemesiyle doğrulatın; kurumsal ekspertiz raporu ve uzman bulgularıyla değerleme birlikte gelir.

@@ -64,21 +64,30 @@ def test_pdf_ana_tutarlar_ilgili_kart_ve_etikette_api_ile_ayni(pdf_raporu):
     degerleme = rapor["degerleme"]
     adil = degerleme["adilFiyatAraligi"]
     plan = rapor["pazarlikPlani"]
+    piyasa_degeri = degerleme.get("piyasaDegeri")
+    if piyasa_degeri is None:
+        piyasa_degeri = degerleme["temizPiyasaDegeri"] - (degerleme.get("toplamDegerKaybiTutar") or 0)
+    son_teklif = plan.get("sonTeklif", plan["hedefFiyat"])
     kartlar = {
         "İlan fiyatı": [rapor["arac"]["ilanFiyati"]],
-        "Tavsiye alım fiyatı": [degerleme["tavsiyeFiyat"]],
+        "YerimeBak piyasa değeri": [piyasa_degeri],
         "Adil fiyat aralığı": [adil["min"], adil["max"]],
-        "Açılış teklifi:": [plan["acilisTeklifi"]],
-        "Hedef fiyat:": [plan["hedefFiyat"]],
-        "Üst sınır:": [plan["ustSinir"]],
+        "Tavsiye alım fiyatı": [degerleme["tavsiyeFiyat"]],
+        "Hasarsız piyasa değeri": [degerleme["temizPiyasaDegeri"]],
+        "Açılış teklifi": [plan["acilisTeklifi"]],
+        "Son teklif fiyatı": [son_teklif],
     }
     for etiket, tutarlar in kartlar.items():
         assert _kart_tutarlari(document, etiket) == [_tl(tutar) for tutar in tutarlar], etiket
     assert re.search(r"Ortalama(?: \(bu araca göre\))?: "
                      + re.escape(_tl(rapor["piyasa"]["ortalama"])) + r"\b", metin), metin
-    assert "Hasarsız piyasa değeri: " + _tl(degerleme["temizPiyasaDegeri"]) in metin
-    ozet_adil = rapor["ozet"]["adilFiyat"]
-    assert ("Adil fiyat " + _tl(ozet_adil["min"]) + " – " + _tl(ozet_adil["max"])) in metin
+    assert "Üst sınır:" not in metin
+    assert "Hedef fiyat" not in metin
+    assert "Potansiyel kazanç" not in metin
+    assert "Benzer ilanlar tablosuna bakın." not in metin
+    piyasa_konumu = _normal((rapor.get("ozet") or {}).get("piyasaKonumu", {}).get("metin") or "")
+    if piyasa_konumu:
+        assert metin.count(piyasa_konumu) == 1, piyasa_konumu
 
 
 @pytest.mark.parametrize("pdf_raporu", SENARYOLAR, indirect=True)

@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import type { ValuationResult } from "@/lib/api";
+import { guvenliWebAdresi } from "@/lib/ekspertizOnDoldurma";
 import RaporBasligi from "./RaporBasligi";
-import FiyatOzeti from "./FiyatOzeti";
+import FiyatOzeti, { FiyatAyrintilari } from "./FiyatOzeti";
 import Ikon from "./Ikon";
 import { AkilliAliciBolumleri, GecisYiliKutusu, SonrakiAdim } from "./AkilliAliciBolumleri";
 
@@ -27,23 +27,35 @@ const KAYNAK_ROZET: Record<string, string> = {
 };
 
 export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonuc: ValuationResult; onYeni?: () => void; ornek?: boolean }) {
-  const { arac, piyasa, degerleme, getiri, ozet, bilgiKaynaklari } = sonuc;
+  const { piyasa, degerleme, getiri, ozet, bilgiKaynaklari, pazarlikPlani } = sonuc;
   const eskiEmsalMesaji = `Yalnızca ${piyasa.emsalSayisi} doğrulanmış emsal ilan bulundu (hedef 5)`;
   const eskiEmsalUyarisi = (uyari: string) => (
     [3, 4].includes(piyasa.emsalSayisi)
     && [eskiEmsalMesaji, `${eskiEmsalMesaji}.`].includes(uyari)
   );
   const piyasaUyarilari = (piyasa.uyarilar || []).filter((uyari) => !eskiEmsalUyarisi(uyari));
+  const degerKaybiTutar = degerleme.toplamDegerKaybiTutar ?? (degerleme.kalemler || []).reduce((acc, k) => acc + (k.tutar || 0), 0);
+
+  const benzerIlanlar = [...(piyasa.kaynaklar || [])];
+  for (const k of pazarlikPlani?.kanitIlanlar || []) {
+    if (!benzerIlanlar.some((s) => k.url && s.url === k.url)) {
+      benzerIlanlar.push(k);
+    }
+  }
+  const duzeltilmisVar = benzerIlanlar.some((k) => k.duzeltilmisFiyat != null);
+
   return (
     <div className="yb-valuation mt-8">
       <RaporBasligi sonuc={sonuc} ornek={ornek} />
-      <div className="yb-price-overview">
-        <FiyatOzeti sonuc={sonuc} />
-        {ozet && <section className="yb-report-card yb-summary-risks" aria-label="Özet">
+      <FiyatOzeti sonuc={sonuc} />
+      {ozet && (
+        <section className="yb-report-card yb-summary-risks" aria-label="Özet">
           <h2><Ikon ad="uyari" />En önemli riskler</h2>
           <ul className="list-disc space-y-1 pl-5">{ozet.riskler.filter((r) => !eskiEmsalUyarisi(r)).map((r) => <li key={r}>{r}</li>)}</ul>
-        </section>}
-      </div>
+        </section>
+      )}
+      <SonrakiAdim sonuc={sonuc} />
+
       <div className="yb-plan-overview">
         <AkilliAliciBolumleri sonuc={sonuc} bolum="plan" />
         {ozet && <section className="yb-report-card yb-next-action" aria-label="Şimdi ne yapmalı?">
@@ -53,15 +65,54 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
       </div>
       <AkilliAliciBolumleri sonuc={sonuc} bolum="mesaj" />
       {getiri && <GetiriKarti getiri={getiri} />}
-      {sonuc.ekspertizRaporu &&<section className="rounded-xl border border-kenarlik-acik bg-white p-6" aria-label="Ekspertiz raporundan okunan bulgular">
+      {sonuc.ekspertizRaporu && <section className="rounded-xl border border-kenarlik-acik bg-white p-6" aria-label="Ekspertiz raporundan okunan bulgular">
         <h2 className="text-lg font-semibold">Ekspertiz raporundan okunan bulgular</h2>
         <p className="mt-2 text-sm text-metin-ikincil">{sonuc.ekspertizRaporu.aciklama}</p>
         <ul className="mt-3 space-y-2 text-sm">{sonuc.ekspertizRaporu.bulgular.map((item, index) => <li key={index} className={item.ciddiyet === "ciddi" ? "font-medium text-tehlike" : "text-metin-ikincil"}>
           {item.ciddiyet === "ciddi" ? "Yerinde doğrulatın" : item.ciddiyet === "pazarlik" ? "Kozmetik / küçük onarım" : "Bilgi"}: {item.metin}
         </li>)}</ul>
       </section>}
-      <div className="yb-analysis-overview"><div className="yb-analysis-risks"><AkilliAliciBolumleri sonuc={sonuc} bolum="model" /></div>
-      <section className="yb-report-card">
+
+      <div className="yb-analysis-risks"><AkilliAliciBolumleri sonuc={sonuc} bolum="model" /></div>
+      <AkilliAliciBolumleri sonuc={sonuc} bolum="yardimci" />
+
+      <section className="yb-report-card" aria-label="Değer kaybı">
+        <h2 className="text-lg font-semibold text-metin-birincil">Değer kaybı ({yuzde(degerleme.toplamDegerKaybiYuzde)} • {tl(degerKaybiTutar)})</h2>
+        {degerKaybiTutar === 0 ? (
+          <p className="yb-zero-loss-box mt-3">
+            Beyana göre araçta boya/değişen bulunmadığı için değer kaybı 0 TL olarak hesaplanmıştır.
+          </p>
+        ) : (
+          <>
+            <dl className="yb-value-chain" aria-label="Değer hesabı">
+              <div><dt>Hasarsız piyasa değeri</dt><dd>{tl(degerleme.temizPiyasaDegeri)}</dd></div>
+              <div aria-hidden="true" className="yb-value-op">−</div>
+              <div><dt>Değer kaybı</dt><dd>{tl(degerKaybiTutar)}</dd></div>
+              <div aria-hidden="true" className="yb-value-op">=</div>
+              <div className="yb-value-result"><dt>Hesaplanan değer</dt><dd>{tl(degerleme.aiDegeri)}</dd></div>
+            </dl>
+            <table className="mt-3 w-full text-sm">
+              <tbody>
+                {degerleme.kalemler.map((k) => (
+                  <tr key={`${k.kategori}-${k.anahtar}`} className="border-t border-kenarlik-acik">
+                    <td className="py-2 text-metin-birincil">{k.baslik}</td>
+                    <td className="py-2 text-metin-ikincil">{k.durum}</td>
+                    <td className="py-2 text-right text-metin-ikincil">-{yuzde(k.yuzde)}</td>
+                    <td className="py-2 text-right font-semibold text-metin-birincil">-{tl(k.tutar)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+        {degerleme.ozet && <p className="mt-3 text-sm text-metin-ikincil">{degerleme.ozet}</p>}
+      </section>
+
+      {piyasa.gecisYili && <GecisYiliKutusu gecis={piyasa.gecisYili} />}
+
+      <FiyatAyrintilari sonuc={sonuc} />
+
+      <section className="yb-report-card" aria-label="Benzer ilanlar">
         <h2 className="text-lg font-semibold text-metin-birincil"><Ikon ad="grafik" />Benzer ilanlar</h2>
         {[3, 4].includes(piyasa.emsalSayisi) && (
           <p className="mt-2 text-sm text-metin-ikincil">{piyasa.emsalSayisi} benzer ilan bulundu; 5&apos;ten az olduğu için fiyatlar yön göstericidir.</p>
@@ -87,57 +138,48 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
             </ul>
           </div>
         )}
-        {(piyasa.kaynaklar || []).some((k) => k.url && /^https?:\/\//i.test(k.url)) && (
-          <ul className="yb-comparable-grid mt-3 text-sm">
-            {piyasa.kaynaklar.filter((k) => k.url && /^https?:\/\//i.test(k.url)).map((k, i) => (
-              <li key={`${k.url}-${i}`}>
-                <a href={k.url!} target="_blank" rel="noopener noreferrer nofollow" className="text-birincil underline">
-                  {k.site || "Kaynak ilan"} • {k.yil ?? "Yıl belirtilmemiş"} • {k.km == null ? "Km belirtilmemiş" : `${new Intl.NumberFormat("tr-TR").format(k.km)} km`} • {tl(k.fiyat)}
-                  {k.duzeltilmisFiyat != null && k.duzeltilmisFiyat !== k.fiyat && ` → bu araca göre ${tl(k.duzeltilmisFiyat)}`}
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-        <dl className="yb-market-summary">
-          <div><dt><Ikon ad="grafik" />Ortalama fiyat</dt><dd>{tl(piyasa.ortalama)}</dd></div>
-          <div><dt><Ikon ad="terazi" />Adil fiyat aralığı</dt><dd>{tl(degerleme.adilFiyatAraligi?.min)} – {tl(degerleme.adilFiyatAraligi?.max)}</dd></div>
-        </dl>
-      </section>
-
-      </div>
-      <AkilliAliciBolumleri sonuc={sonuc} bolum="yardimci" />
-
-      <section className="yb-report-card">
-        <h2 className="text-lg font-semibold text-metin-birincil">Değer kaybı ({yuzde(degerleme.toplamDegerKaybiYuzde)} • {tl(degerleme.toplamDegerKaybiTutar)})</h2>
-        {/* Eski tasarımdaki beş tekrar kutusu yerine değerin nasıl bulunduğu (08.11.2026). */}
-        <dl className="yb-value-chain" aria-label="Değer hesabı">
-          <div><dt>Hasarsız piyasa değeri</dt><dd>{tl(degerleme.temizPiyasaDegeri)}</dd></div>
-          <div aria-hidden="true" className="yb-value-op">−</div>
-          <div><dt>Değer kaybı</dt><dd>{tl(degerleme.toplamDegerKaybiTutar)}</dd></div>
-          <div aria-hidden="true" className="yb-value-op">=</div>
-          <div className="yb-value-result"><dt>Hesaplanan değer</dt><dd>{tl(degerleme.aiDegeri)}</dd></div>
-        </dl>
-        {degerleme.kalemler.length === 0 ? (
-          <p className="mt-2 text-sm text-metin-ikincil">Bildirilen boya, değişen veya hasar kaydı yok.</p>
-        ) : (
-          <table className="mt-3 w-full text-sm">
-            <tbody>
-              {degerleme.kalemler.map((k) => (
-                <tr key={`${k.kategori}-${k.anahtar}`} className="border-t border-kenarlik-acik">
-                  <td className="py-2 text-metin-birincil">{k.baslik}</td>
-                  <td className="py-2 text-metin-ikincil">{k.durum}</td>
-                  <td className="py-2 text-right text-metin-ikincil">-{yuzde(k.yuzde)}</td>
-                  <td className="py-2 text-right font-semibold text-metin-birincil">-{tl(k.tutar)}</td>
+        {benzerIlanlar.length > 0 && (
+          <div className="mt-3 overflow-x-auto">
+            <table className="yb-comparable-table w-full text-sm">
+              <thead>
+                <tr className="border-b border-kenarlik-acik text-left text-xs text-metin-ikincil">
+                  <th className="py-2 pr-2">Site</th>
+                  <th className="py-2 px-2 text-center">Yıl</th>
+                  <th className="py-2 px-2 text-right">Km</th>
+                  <th className="py-2 px-2">Paket</th>
+                  <th className="py-2 px-2">Vites</th>
+                  <th className="py-2 px-2 text-right">Fiyat</th>
+                  {duzeltilmisVar && <th className="py-2 px-2 text-right">Bu araca göre</th>}
+                  <th className="py-2 pl-2 text-center">İlan</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {benzerIlanlar.map((k, i) => {
+                  const url = guvenliWebAdresi(k.url);
+                  return (
+                    <tr key={`${k.url || k.site}-${i}`} className="border-t border-kenarlik-acik">
+                      <td className="py-2 pr-2 text-metin-birincil">{k.site || "Kaynak"}</td>
+                      <td className="py-2 px-2 text-center text-metin-ikincil">{k.yil ?? "—"}</td>
+                      <td className="py-2 px-2 text-right text-metin-ikincil">{k.km == null ? "—" : new Intl.NumberFormat("tr-TR").format(k.km)}</td>
+                      <td className="py-2 px-2 text-metin-ikincil">{k.paket || "—"}</td>
+                      <td className="py-2 px-2 text-metin-ikincil">{k.vites || "—"}</td>
+                      <td className="py-2 px-2 text-right font-medium text-metin-birincil">{tl(k.fiyat)}</td>
+                      {duzeltilmisVar && <td className="py-2 px-2 text-right font-medium text-metin-birincil">{tl(k.duzeltilmisFiyat)}</td>}
+                      <td className="py-2 pl-2 text-center">
+                        {url ? (
+                          <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="text-birincil underline">
+                            [İlanı gör]
+                          </a>
+                        ) : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
-        {degerleme.ozet && <p className="mt-3 text-sm text-metin-ikincil">{degerleme.ozet}</p>}
       </section>
-
-      {piyasa.gecisYili && <GecisYiliKutusu gecis={piyasa.gecisYili} />}
 
       {bilgiKaynaklari && bilgiKaynaklari.length > 0 && (
         <section className="yb-report-card">
@@ -153,8 +195,6 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
           </ul>
         </section>
       )}
-
-      <SonrakiAdim sonuc={sonuc} />
 
       {!ornek && <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-sm text-metin-ikincil">{sonuc.kredi.dusulen} kredi kullanıldı • Kalan: {sonuc.kredi.kalan}</span>
@@ -176,7 +216,7 @@ function GetiriKarti({ getiri }: { getiri: Getiri }) {
   return (
     <section className="yb-report-card yb-inflation" aria-label="Enflasyona göre kazanç tahmini">
       <h2><Ikon ad="yukselis" />Enflasyona göre kazanç tahmini</h2>
-      <p className="yb-inflation-hint">Aracı tavsiye alım fiyatından ({tl(getiri.alisFiyati)}) alırsanız araç enflasyonuna göre tahmini değeri ve kazancınız.</p>
+      <p className="yb-inflation-hint">Aracı son teklif fiyatınızdan ({tl(getiri.alisFiyati)}) alırsanız araç enflasyonuna göre tahmini değeri ve kazancınız.</p>
       <dl className="yb-inflation-rates">
         <div><dt>6 aylık araç enflasyonu</dt><dd>{yuzde(altiAylik)}</dd></div>
         <div><dt>Yıllık araç enflasyonu</dt><dd>{yuzde(getiri.yillikEnflasyonYuzde)}</dd></div>
