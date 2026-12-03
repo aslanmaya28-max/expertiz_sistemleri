@@ -70,8 +70,9 @@ def test_negotiation_clamps_all_prices_to_unrounded_cap(median):
     cap = min(2_200_000, 2_175_000, median or float('inf'))
     assert result['acilisTeklifi'] <= result['hedefFiyat'] <= result['ustSinir'] == cap
     if median:
-        assert any('benzer ilanların orta fiyatı' in s for s in result['gerekceler'])
-        assert any('benzer ilanların orta fiyatı' in s for s in result['adimlar'])
+        assert any('ilanın orta fiyatı' in s for s in result['gerekceler'])
+        # Üst sınır müşteriye gösterilmez (03.12.2026); orta fiyat gerekçede kalır.
+        assert not any('Üst sınır' in s for s in result['adimlar'])
 
 
 def test_tucson_exact_table_with_existing_year_and_km_normalization():

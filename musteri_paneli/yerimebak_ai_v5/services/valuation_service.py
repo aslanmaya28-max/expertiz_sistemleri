@@ -226,14 +226,11 @@ def decision_summary(
             gerekceler.append(f"{_kalem_metni(k)}: yaklaşık {_yaklasik(k.get('tutar'))} değer kaybı.")
 
     if level == "dusuk":
-        # Az/dağınık veride müşteriye somut bilgi: kaç ilan, kaçı aynı yıl, ne kadar belirsizlik.
+        # Az veride güven veren dil (03.12.2026): "±%9 belirsizlik" müşteride "hesaplayamıyor" algısı yaratıyordu.
         count, same = reference.get("count") or 0, reference.get("same_year_count")
-        low, high = aralik.get("min"), aralik.get("max")
-        belirsizlik = round((high - low) / (high + low) * 100) if low and high else None
-        adim = (f"Bu araç için piyasada az sayıda ve birbirinden farklı ilan var ({count} ilan"
-                + (f", {same} tanesi aynı model yılı" if same is not None else "") + "). "
-                + (f"Fiyatlar bu yüzden yaklaşık ±%{belirsizlik} belirsizlik taşır; " if belirsizlik else "")
-                + "satın almadan önce yerinde ekspertiz özellikle önemlidir.")
+        adim = (f"Fiyatlar güncel emsal verileriyle ({count} ilan"
+                + (f", {same} tanesi aynı model yılı" if same is not None else "")
+                + ") hesaplanmıştır; kesin sonuç için satın almadan önce yerinde ekspertiz önerilir.")
     elif buyuk_fark:
         adim = (f"Önce satıcıya farkın nedenini sorun (kasa/model yılı, motor gücü, donanım, garanti). "
                 f"Açıklanamıyorsa {_tl(recommended)} civarına pazarlık edin; her durumda aracı yerinde inceletin.")
@@ -708,7 +705,10 @@ def _analyze_once(user: Dict[str, Any], payload: Dict[str, Any]) -> Dict[str, An
             "kaynak": reference.get("source"),
             "kaynaklar": [{"site": s.get("site"), "url": s.get("url"), "fiyat": s.get("price"),
                            "duzeltilmisFiyat": s.get("adjusted_price"),
-                           "km": s.get("km"), "yil": s.get("year")} for s in (reference.get("samples") or [])[:10]],
+                           "km": s.get("km"), "yil": s.get("year"),
+                           # Emsalin donanım paketi ve vitesi (03.12.2026): tabloda aynı donanım görülsün.
+                           "paket": s.get("package"), "vites": s.get("transmission")}
+                          for s in (reference.get("samples") or [])[:10]],
             # İlan fiyatları bu aracın yılına/km'sine çevrildi; müşteriye nasıl yapıldığı gösterilir.
             # Admin'in piyasa takibinden kullanılan ilan sayısı (tek tek gösterilmez)
             "takipIlanSayisi": int(reference.get("manual_count") or 0),
@@ -730,6 +730,8 @@ def _analyze_once(user: Dict[str, Any], payload: Dict[str, Any]) -> Dict[str, An
             "toplamDegerKaybiTutar": degerleme.get("toplamDegerKaybiTutar"),
             "kalemler": degerleme.get("kalemler") or [],
             "aiDegeri": degerleme.get("aiDegeri"),
+            # YerimeBak piyasa değeri (03.12.2026): rapor başındaki tek değer; piyasa konumu cümlesiyle aynı ölçü.
+            "piyasaDegeri": degerleme.get("aiDegeri"),
             "adilFiyatAraligi": degerleme.get("adilFiyatAraligi"),
             "tavsiyeFiyat": int(recommended),
             "hasarSeviyesi": degerleme.get("hasarSeviyesi"),

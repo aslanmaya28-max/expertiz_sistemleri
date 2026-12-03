@@ -137,7 +137,7 @@ def test_search_payload_uses_alias_and_independent_evidence_without_extra_calls(
 
 def test_v7_cache_does_not_share_alias_eligibility_at_cross_year_boundary():
     cross = {**VEHICLE, 'model': 'Egea Cross', 'engine': '1.6 Multijet', 'package': ''}
-    assert vr._cache_key(cross).startswith('vehicle-risk:v7:')
+    assert vr._cache_key(cross).startswith('vehicle-risk:v8:')
     assert vr._cache_key({**cross, 'year': 2020}) != vr._cache_key({**cross, 'year': 2021})
 
 

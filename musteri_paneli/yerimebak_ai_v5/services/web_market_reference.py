@@ -96,7 +96,7 @@ _PROMPT = (
     "yazıyorsa), 'hasarli' (boya, değişen veya tramer/hasar kaydı varsa), 'agir_hasarli' (ağır hasar kayıtlı, pert, "
     "sel/yangın), 'bilinmiyor' (ilanda bilgi yoksa). "
     'Sadece JSON döndür: {{"ilanlar":[{{"url":"","yil":0,"km":0,"fiyat_tl":0,"paket":"","durum":"","kondisyon":"",'
-    '"ilan_tarihi":""}}]}}'
+    '"vites":"","ilan_tarihi":""}}]}} (vites: ilanda yazıyorsa "Otomatik" ya da "Manuel", yoksa boş).'
 )
 
 _CONDITIONS = {"temiz": "clean", "hasarli": "damaged", "agir_hasarli": "heavy", "bilinmiyor": "unknown"}
@@ -355,6 +355,18 @@ OTOMATIK_ADLARI = r"\b(otomatik|automatic|dsg|dct|cvt|edc|eat[- ]?[68]|steptroni
 MANUEL_ADLARI = r"\b(manuel|manual|duz vites)\b"
 
 
+def ilan_vitesi(listing: Dict[str, Any]) -> Optional[str]:
+    """Emsal tablosu için ilanın vitesi: ilanda yazan, yoksa paket adından (DSG/EDC → Otomatik). Tahmin yok."""
+    for metin in (listing.get("vites"), listing.get("paket")):
+        blob = fold(str(metin or ""))
+        otomatik, manuel = re.search(OTOMATIK_ADLARI, blob), re.search(MANUEL_ADLARI, blob)
+        if otomatik and not manuel:
+            return "Otomatik"
+        if manuel and not otomatik:
+            return "Manuel"
+    return None
+
+
 def aile_uyumsuz(arac: Dict[str, Any], metin: str) -> Optional[str]:
     """Metin (ilan paketi/adresi) aracın yakıtına ya da vitesine açıkça uymuyorsa red nedeni."""
     blob, fuel, gear = fold(metin), fold(arac.get("fuel")), fold(arac.get("transmission"))
@@ -590,6 +602,7 @@ def build_reference(results: List[Dict[str, Any]], v: Dict[str, Any], *, widened
             {
                 "price": i["fiyat_tl"], "adjusted_price": i["_adj"], "km": _int(i.get("km")), "year": _int(i.get("yil")),
                 "title": " ".join(str(x) for x in (v.get("brand"), v.get("model"), i.get("paket")) if x),
+                "package": (str(i.get("paket") or "").strip()[:60] or None), "transmission": ilan_vitesi(i),
                 "url": i["url"], "site": urlsplit(i["url"]).netloc.replace("www.", ""),
                 "condition": i["_condition"], "declared": (str(i.get("durum") or "")[:80] or None),
                 "listing_date": (str(i.get("ilan_tarihi") or "")[:20] or None),

@@ -104,9 +104,9 @@ Yalnız kaynakta açıkça yazan motor, şanzıman, model yılı kapsamını ve 
 Belirli km/yaş için kesin değişim aralığı uydurma. Şasi numarasıyla kontrolü öner.
 Sadece JSON: {{"riskler":[{{"baslik":"Triger seti", "aciklama":"",
 "etkiledigi":"motor/şanzıman/yıl aralığı", "belirtiler":[], "kontrol":"",
-"tahminiMaliyet":null, "kaynaklar":["https://..."], "guven":"dusuk"}}],
+"tahminiMaliyet":null, "kaynaklar":["https://..."], "guven":"dusuk", "uzmanDegerlendirmesi":{{"etiket":"kontrol","metin":"Tek cümle uzman yorumu"}}}}],
 "kullaniciSikayetleri":[{{"baslik":"Triger sesi", "aciklama":"Kullanıcı beyanlarının kısa özeti",
-"kaynaklar":["https://..."]}}]}}.
+"uzmanDegerlendirmesi":{{"etiket":"kontrol","metin":"Tek cümle uzman yorumu"}}, "kaynaklar":["https://..."]}}]}}.
 tahminiMaliyet yalnız aynı bakım için açıkça TL verilmişse {{"min":0,"max":0}} olabilir.
 Aynı aramada forum ve kullanıcı yorumlarında tekrarlanan şikâyetleri ayrıca
 kullaniciSikayetleri listesine ekle. Her başlık tek konu olsun; en az iki farklı
@@ -123,6 +123,10 @@ onem yalnız yuksek, orta veya dusuk olabilir; büyük motor/şanzıman/triger,
 turbo/pompa/soğutma masrafları yüksek; sensör/ADAS/süspansiyon orta;
 trim, far buğusu ve multimedya donması düşük önemlidir. Yakıt türüne aykırı
 parça veya sorun ekleme.
+Her risk ve şikâyete uzmanDegerlendirmesi ekle: alıcıyı gereksiz korkutmadan bir oto ekspertiz
+uzmanının tek cümlelik yorumu. etiket yalnız normal (bu motor/şanzıman tipinin doğal karakteristiği,
+arıza değil; ör. 3 silindirli motorda rölanti titreşimi), kontrol (bakım/servis kaydıyla doğrulanmalı)
+veya onemli (masraflı, mutlaka ekspertizde baktırılmalı). Emin değilsen kontrol yaz.
 """
 
 
@@ -137,10 +141,14 @@ sitelerin linklerini ver. Yalnız bu model ve motor/yakıt türüyle ilgili şik
 yakıt türüne aykırı parça yazma. Kullanıcı beyanını arıza teşhisi gibi sunma, maliyet yazma.
 En fazla 6 konu, her başlık tek konu olsun.
 Sadece JSON: {{"kullaniciSikayetleri":[{{"baslik":"", "aciklama":"Kullanıcı beyanlarının kısa özeti",
-"kategori":"mekanik_motor", "onem":"orta", "kaynaklar":["https://..."]}}]}}.
+"kategori":"mekanik_motor", "onem":"orta", "uzmanDegerlendirmesi":{{"etiket":"kontrol","metin":"Tek cümle uzman yorumu"}}, "kaynaklar":["https://..."]}}]}}.
 kategori yalnız mekanik_motor, elektronik veya trim_kasa; onem yalnız yuksek, orta
 veya dusuk (büyük motor/şanzıman/triger/turbo masrafı yüksek; sensör/ADAS/süspansiyon
 orta; trim, far buğusu, multimedya düşük).
+Her risk ve şikâyete uzmanDegerlendirmesi ekle: alıcıyı gereksiz korkutmadan bir oto ekspertiz
+uzmanının tek cümlelik yorumu. etiket yalnız normal (bu motor/şanzıman tipinin doğal karakteristiği,
+arıza değil; ör. 3 silindirli motorda rölanti titreşimi), kontrol (bakım/servis kaydıyla doğrulanmalı)
+veya onemli (masraflı, mutlaka ekspertizde baktırılmalı). Emin değilsen kontrol yaz.
 """
 
 
@@ -162,7 +170,25 @@ def _cache_key(vehicle):
     # v4: ayrı Türkçe şikâyet araması eklendi; v3 kayıtlarında şikâyet adayı yok
     # v6: 029 kaynak güveni (resmî kayıt yüksek, iki bağımsız kapsamlı kaynak orta); eski kayıt devralınmaz
     # v7: belgeli pazar adları ve risk başına bağımsız iki kaynak istemi.
-    return "vehicle-risk:v7:" + hashlib.sha256(json.dumps(values).encode()).hexdigest()
+    # v8: uzmanDegerlendirmesi (etiket + tek cümle; 3 Aralık 2026 müşteri geri bildirimi).
+    return "vehicle-risk:v8:" + hashlib.sha256(json.dumps(values).encode()).hexdigest()
+
+
+_UZMAN_ETIKETLERI = ("normal", "kontrol", "onemli")
+
+
+def _uzman(item, onem=None):
+    """Modelin uzman yorumunu doğrular: etiket listede, metin kısa. Yüksek önemli maddeye 'normal' denmez."""
+    value = item.get("uzmanDegerlendirmesi") if isinstance(item, dict) else None
+    if not isinstance(value, dict):
+        return None
+    etiket = str(value.get("etiket") or "").strip().lower()
+    metin = " ".join(str(value.get("metin") or "").split())
+    if etiket not in _UZMAN_ETIKETLERI or not metin:
+        return None
+    if onem == "yuksek" and etiket == "normal":
+        etiket = "kontrol"
+    return {"etiket": etiket, "metin": metin[:240]}
 
 
 _LISTS = ("riskler", "kullaniciSikayetleri")
@@ -396,6 +422,9 @@ def _verify(item, sources, vehicle):
             "tahminiMaliyet": cost, "kategori": category, "onem": severity,
             "kaynaklar": list(valid), "guven": confidence}
     out['kanitSeviyesi'] = label
+    uzman = _uzman(item, severity)
+    if uzman:
+        out['uzmanDegerlendirmesi'] = uzman
     if cost:
         url = next(url for url, text in evidence.items() if _cost(cost, [text], source_topics))
         out['maliyetKaynagi'] = {'url': url, 'tarih': risk_evidence.today()}
@@ -588,8 +617,12 @@ def _verified_cited_complaints(items, cited, vehicle):
             continue
         topics = _topics(item["baslik"])
         category, severity = _classification(item, topics, None)
-        output.append({"baslik": item["baslik"].strip(), "aciklama": str(item.get("aciklama") or ""),
-                       "kaynaklar": urls, "kategori": category, "onem": severity, "kaynakSayisi": count})
+        entry = {"baslik": item["baslik"].strip(), "aciklama": str(item.get("aciklama") or ""),
+                 "kaynaklar": urls, "kategori": category, "onem": severity, "kaynakSayisi": count}
+        uzman = _uzman(item, severity)
+        if uzman:
+            entry["uzmanDegerlendirmesi"] = uzman
+        output.append(entry)
     return output
 
 
@@ -629,7 +662,9 @@ def _verified_complaints(items, sources, vehicle):
         topic = risk_evidence.evidence_topics(_topics(verified["baslik"]), verified["baslik"])[0]
         group = groups.setdefault(topic, {"baslik": verified["baslik"],
                                           "aciklama": verified["aciklama"], "kaynaklar": [],
-                                          "kategori": verified["kategori"], "onem": verified["onem"]})
+                                          "kategori": verified["kategori"], "onem": verified["onem"],
+                                          **({"uzmanDegerlendirmesi": verified["uzmanDegerlendirmesi"]}
+                                             if verified.get("uzmanDegerlendirmesi") else {})})
         for url in verified["kaynaklar"]:
             text = sources[url]
             if (model and re.search(model_pattern, fold(text)) and topic in _topics(text)
@@ -789,7 +824,7 @@ BAKIM_REHBERI = {
     "Fren ve lastik kontrolü": (
         "Balata ve disklerin aşınmasını, lastiklerin diş derinliğini ve yaşını sorun; {km} km'de fren balatası "
         "en az bir kez değişmiş olabilir.",
-        "Lastik yanağındaki DOT kodunun son dört hanesi üretim haftası ve yılıdır; dört lastiğin yaşına ve diş derinliğine bakın."),
+        "Lastik yanağındaki DOT kodunun son dört hanesi (lastik üretim tarihi; ör. 2423 = 2023'ün 24. haftası) lastiğin yaşını gösterir; dört lastiğin yaşına ve diş derinliğine bakın."),
     "Periyodik bakım kayıtları": (
         "{km} km ve {age} yaşındaki araçta bakımların düzenli aralıklarla yapıldığını gösteren kayıtları isteyin; "
         "kayıtlar arasında uzun boşluk olmamalı.",
@@ -799,7 +834,7 @@ BAKIM_REHBERI = {
         "yorgunluğuna işaret edebilir.",
         "Akü üzerindeki üretim tarihine ve servis kaydına bakın."),
     "Triger / zincir bakım geçmişi": (
-        "Motorun triger kayışı mı zincir mi kullandığını ve üreticinin değişim aralığını yetkili servise sorun. "
+        "Motorun triger kayışı (motorun zamanlamasını sağlayan kayış) mı zincir mi kullandığını ve üreticinin değişim aralığını yetkili servise sorun. "
         "Değişim zamanı geldiyse maliyetini pazarlıkta dikkate alın.",
         "Faturada triger seti ya da zincir değişimi ve yapıldığı kilometre yazıyor mu, kontrol edin."),
     "Şanzıman yağı ve filtre geçmişi": (
@@ -807,10 +842,11 @@ BAKIM_REHBERI = {
         "üreticiye göre farklıdır.",
         "Test sürüşünde vites geçişlerinde vuruntu, gecikme ya da kaçırma olup olmadığına dikkat edin."),
     "Turbo ve enjektör kontrolü": (
-        "{km} km'nin üzerindeki araçta turbo ve enjektörlerle ilgili onarım geçmişini sorun.",
+        "{km} km'nin üzerindeki araçta turbo ve enjektörlerle (yakıt püskürtücüler) ilgili onarım geçmişini sorun.",
         "Hızlanmada ıslık sesi, güç kaybı ya da egzozdan mavi veya siyah duman olup olmadığına bakın."),
     "Debriyaj / çift kütleli volan kontrolü": (
-        "Debriyaj setinin değişip değişmediğini sorun.",
+        "Debriyaj setinin ve çift kütleli volanın (motor titreşimini sönümleyen debriyaj parçası) değişip "
+        "değişmediğini sorun.",
         "Rölantide titreşim ya da tıkırtı ve kalkışta debriyajın kaçırması olup olmadığına dikkat edin."),
     "Debriyaj kontrolü": (
         "{km} km'deki manuel araçta debriyaj setinin değişip değişmediğini sorun.",
@@ -820,7 +856,7 @@ BAKIM_REHBERI = {
         "onarım geçmişini sorun.",
         "Rölantide tekleme, hızlanmada sarsıntı ya da motor arıza lambası olup olmadığına bakın."),
     "DPF / EGR kontrolü": (
-        "Dizel araçta partikül filtresi (DPF) ve EGR temizliği ya da değişimi yapılıp yapılmadığını sorun.",
+        "Dizel araçta partikül filtresi (DPF, egzoz is filtresi) ve EGR (egzoz gazı geri dönüş valfi) temizliği ya da değişimi yapılıp yapılmadığını sorun.",
         "Gösterge panelinde DPF uyarısı ve şehir içi kullanımda güç kaybı olup olmadığına bakın."),
     # Elektrikli ve hibrit araçta en pahalı parça yüksek voltaj bataryasıdır (BYD Seal U DM-i, 07.11.2026).
     # Eşik ya da rakam yazılmaz; müşteri raporu ister ve garantiyi sorar.

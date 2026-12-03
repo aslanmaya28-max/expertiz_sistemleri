@@ -114,10 +114,12 @@ def _satici_mesaji(vehicle_title: str, year: Optional[int], km: Optional[int], a
         giris += f" Özellikle {' ve '.join(ozellik)} olması benim aradığım özellikler."
     elif ozellik:
         giris += f" Özellikle {ozellik[0]} olması benim için önemli."
-    bakis = ("Piyasaya ve ilandaki boya/değişen bilgisine de baktım" if hasarli else "Piyasaya da biraz baktım")
-    teklif = (f"{bakis}, o yüzden size direkt net bir rakam söylemek istedim. {_tl(acilis)} civarında "
-              f"anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği gibiyse de "
-              f"uzatmadan alım tarafında ilerlemek isterim.")
+    # Gerekçe başka ilan değil (satıcıyı kızdırır, 03.12.2026): nakit/hızlı ödeme ve alıcının üstleneceği masraflar.
+    bakis = (" İlandaki boya/değişen bilgisini de hesaba kattım." if hasarli else "")
+    teklif = (f"Ödemeyi nakit ve hızlı yapabilirim, kredi ya da takas beklemeniz gerekmez. Ekspertiz, noter/devir "
+              f"ve ilk bakım masrafları da bana ait olacak; bunları hesaba katarak size direkt net bir rakam söylemek "
+              f"istedim.{bakis} {_tl(acilis)} civarında anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. "
+              f"Her şey söylendiği gibiyse uzatmadan alım tarafında ilerlemek isterim.")
     kapanis = "Sizin açınızdan da uygunsa konuşalım, belki ortak bir noktada buluşuruz."
     return "\n\n".join([giris, teklif, kapanis])
 
@@ -184,9 +186,7 @@ def build_plan(
 
     gerekceler: List[str] = []
     # Benzer ilanlarin ortasi ilandan yuksekse bu bilgi saticinin isine yarar; saticiya gerekce yapilmaz.
-    median_limited = median is not None and median == ust and median < price
-    if median_limited:
-        gerekceler.append(f"Üst sınır {_tl(ust)}: benzer ilanların orta fiyatı (bu araca göre düzeltilmiş) bu tutardır.")
+    # Üst sınır müşteriye gösterilmez (03.12.2026); orta fiyat gerekçesi aşağıda ayrıca yazılır.
     if price > hi:
         gerekceler.append(f"İlan fiyatı ({_tl(price)}) adil aralığın üst sınırından ({_tl(hi)}) {_tl(price - hi)} yüksek.")
     if reference.get("count") and median is not None and median < price:
@@ -194,9 +194,8 @@ def build_plan(
                           f"{_tl(median)}.")
     ayni_yil = [s for s in reference.get("samples") or []
                 if s.get("price") and (not year or not s.get("year") or s["year"] >= year)]
-    ucuzlar = sorted(s["price"] for s in ayni_yil if s["price"] < price)
-    if ucuzlar and year:
-        gerekceler.append(f"Aynı yıl ya da daha yeni {len(ucuzlar)} benzer ilan {_tl(ucuzlar[0])}'den başlıyor.")
+    # "N benzer ilan X'ten başlıyor" gerekçesi kaldırıldı (03.12.2026): satıcıyı kızdıran zayıf argüman ve
+    # sayfada iki kez tekrarlanıyordu. Ucuz benzer ilanlar kanitIlanlar ile tabloda kalır.
     km_list = [s["km"] for s in ayni_yil if s.get("km")]
     if car_km and len(km_list) >= 2:
         ort_km = sum(km_list) / len(km_list)
@@ -215,27 +214,24 @@ def build_plan(
     if durum == "fiyat_uygun":
         adimlar = [
             "Fiyat zaten adil aralığın altında; pazarlık payı sınırlı.",
-            f"Küçük bir indirim isteyin: {_tl(acilis)} ile açın, {_tl(hedef)} civarında anlaşın.",
-            f"Üst sınırınız {_tl(ust)}: ilan fiyatını ({_tl(price)}) ödemeyin, bunun üstüne çıkmayın.",
+            f"Küçük bir indirim isteyin: {_tl(acilis)} ile açın.",
+            f"Son teklifiniz {_tl(hedef)}: bunun üstüne çıkmayın.",
             "Hızlı davranın ama ödeme yapmadan önce aracı yerinde inceletin.",
         ]
     elif piyasa_alti:
         adimlar = [
             "İlan fiyatı aracın hesaplanan değerinin altında; pazarlık payı sınırlı. Fazla zorlamak aracı kaçırmanıza neden olabilir.",
-            f"{_tl(acilis)} ile açın, {_tl(hedef)} civarında anlaşmayı hedefleyin.",
-            f"Üst sınırınız {_tl(ust)}: ilan fiyatını ({_tl(price)}) ödemeyin, bunun üstüne çıkmayın.",
+            f"{_tl(acilis)} ile açın.",
+            f"Son teklifiniz {_tl(hedef)}: bunun üstüne çıkmayın.",
             "Son fiyatı ekspertiz sonucuna bağlayın: incelemede beyan dışı hasar çıkarsa fiyat yeniden konuşulur.",
         ]
     else:
         adimlar = [
-            f"{_tl(acilis)} teklifiyle açın ve gerekçeleri gösterin.",
-            f"Karşı teklif gelirse {_tl(hedef)} hedefine doğru ilerleyin.",
-            f"Üst sınırınız {_tl(ust)}: ilan fiyatını ({_tl(price)}) ödemeyin, bunun üstüne çıkmayın.",
+            f"{_tl(acilis)} teklifiyle açın; nakit ve hızlı ödeme yapabileceğinizi söyleyin.",
+            f"Son teklifiniz {_tl(hedef)}: karşı teklif gelirse en fazla bu tutara kadar çıkın.",
             "Son fiyatı ekspertiz sonucuna bağlayın: incelemede beyan dışı hasar çıkarsa fiyat yeniden konuşulur.",
         ]
 
-    if median_limited:
-        adimlar.append(f"Üst sınırı benzer ilanların orta fiyatı olan {_tl(ust)} belirliyor.")
     mesaj = _satici_mesaji(vehicle_title, vehicle_year, vehicle_km, acilis,
                            hasarli=any((k.get("tutar") or 0) > 0 for k in kalemler))
 
@@ -257,6 +253,9 @@ def build_plan(
         "hedefFiyat": hedef,
         "ustSinir": ust,
         "potansiyelKazanc": potansiyel,
+        # İki basamaklı pazarlık (03.12.2026): son teklif = hedef; üst sınır JSON'da kalır, gösterilmez.
+        "sonTeklif": hedef,
+        "beklenenKazanc": {"min": potansiyel, "max": max(0, int(round(price - acilis)))},
         "adimlar": adimlar,
         "gerekceler": gerekceler[:4],
         "kanitIlanlar": kanitlar,
