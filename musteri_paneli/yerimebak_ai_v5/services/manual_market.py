@@ -41,13 +41,69 @@ _ROW = re.compile(
     r"\s*(?P<ilan_yili>(?:19|20)\d{2})\t(?P<il>[^\t\n]*)",
     re.MULTILINE | re.DOTALL,
 )
+
+# arabam.com arama sonuç listesinin kopyası (04.12.2026, Seat Arona: internet aramasında yoktu). Her ilan bir
+# tablo satırı; hücreler alt alta (sayfa metni) ya da sekmeyle yan yana (Ctrl+C): "<Marka Seri Model>",
+# "<Başlık>", "<Yıl>", "<KM> KM", "<Renk>", "<Fiyat> TL" (indirimde eski ve yeni fiyat), "<gün> <ay> <yıl>", "<İl>".
+_SEP = r"[ \t]*[\t\n]\s*"
+_ARABAM_ROW = re.compile(
+    r"(?<![^\t\n])(?P<tam>[^\t\n]*[A-Za-z][^\t\n]*?)" + _SEP + r"(?P<title>[^\t\n]+?)" + _SEP
+    + r"(?P<yil>(?:19|20)\d{2})" + _SEP + r"(?P<km>[\d.]+)\s*KM" + _SEP + r"(?P<renk>[^\t\n\d]*?)" + _SEP
+    + r"(?P<fiyat>[\d.]+)\s*TL(?:\s+(?P<fiyat2>[\d.]+)\s*TL)?" + _SEP
+    + r"(?P<gun>\d{1,2})\s+(?P<ay>[^\s\d]+)\s+(?P<ilan_yili>(?:19|20)\d{2})" + _SEP + r"(?P<il>[^\t\n]+)",
+)
+
+
 def _fingerprint(listing_no: str) -> str:
     return hashlib.sha256(f"yerimebak-piyasa-takibi:{listing_no}".encode()).hexdigest()
 
 
-def parse_search_page(text: str) -> Dict[str, Any]:
-    """Yapıştırılan arama listesini satırlara ayırır (yalnız rakamlar ve model bilgisi)."""
+def _split_model(full: str, brands: List[str]) -> tuple:
+    """'Seat Arona 1.0 EcoTSI Style' -> ('Seat', 'Arona', '1.0 EcoTSI Style'); marka bilinmiyorsa ilk kelime."""
+    words = full.split()
+    for brand in brands:
+        target = fold(brand).replace("-", " ").split()
+        seen: List[str] = []
+        i = 0
+        # "Mercedes - Benz C 200" ile "Mercedes-Benz" aynı sayılır; paket adı olduğu gibi kalır.
+        while i < len(words) and len(seen) < len(target):
+            seen += fold(words[i]).replace("-", " ").split()
+            i += 1
+        if target and seen == target:
+            rest = words[i:]
+            return brand, (rest[0] if rest else ""), " ".join(rest[1:])
+    return (words[0] if words else ""), (words[1] if len(words) > 1 else ""), " ".join(words[2:])
+
+
+def parse_search_page(text: str, brands: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Yapıştırılan arama listesini satırlara ayırır (yalnız rakamlar ve model bilgisi).
+    Sahibinden ve arabam.com arama sonuç listeleri tanınır."""
     rows, skipped = [], 0
+    markalar: Dict[str, int] = {}
+    for match in _ARABAM_ROW.finditer(text or ""):
+        year, km = _int(match["yil"]), _int(match["km"])
+        price = _int(match["fiyat2"] or match["fiyat"])
+        month = _MONTHS.get(fold(match["ay"]).strip())
+        try:
+            listed = date(int(match["ilan_yili"]), month, int(match["gun"])) if month else None
+        except ValueError:
+            listed = None
+        if not (year and km is not None and price and 50_000 <= price <= 100_000_000):
+            skipped += 1
+            continue
+        tam, title = " ".join(match["tam"].split()), match["title"].strip()
+        marka, seri, model = _split_model(tam, list(brands or []))
+        markalar[marka] = markalar.get(marka, 0) + 1
+        # arabam metninde ilan numarası yok: tekrar önleme izi ilanın kendi bilgilerinden üretilir.
+        kimlik = "arabam:" + "|".join(fold(x) for x in (tam, title, str(year), str(km), str(price), match["il"]))
+        rows.append({
+            "iz": _fingerprint(kimlik),
+            "seri": seri[:60], "model": model[:80],
+            "yil": year, "km": km, "fiyat": price,
+            "beygir": horsepower(f"{title} {tam}"),
+            "ilan_tarihi": listed.isoformat() if listed else None,
+            "il": match["il"].strip()[:40] or None,
+        })
     for match in _ROW.finditer(text or ""):
         year, km, price = _int(match["yil"]), _int(match["km"]), _int(match["fiyat"])
         month = _MONTHS.get(fold(match["ay"]).strip())
@@ -66,7 +122,10 @@ def parse_search_page(text: str) -> Dict[str, Any]:
             "ilan_tarihi": listed.isoformat() if listed else None,
             "il": match["il"].strip()[:40] or None,
         })
-    return {"satirlar": rows, "atlanan": skipped}
+    out: Dict[str, Any] = {"satirlar": rows, "atlanan": skipped}
+    if markalar:
+        out["marka"] = max(markalar, key=lambda m: markalar[m])  # arabam satırlarındaki en sık marka
+    return out
 
 
 def _ensure_schema(cur) -> None:

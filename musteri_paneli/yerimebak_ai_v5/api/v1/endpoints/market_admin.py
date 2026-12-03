@@ -54,10 +54,11 @@ class SaveRequest(BaseModel):
 @router.post("/manual/preview")
 async def preview(payload: PreviewRequest, admin: Dict[str, Any] = Depends(get_admin_user)) -> Dict[str, Any]:
     """Yapıştırılan arama listesini ayrıştırır; kaydetmez (admin önizlemede satır çıkarabilir)."""
-    parsed = manual_market.parse_search_page(payload.text)
+    parsed = manual_market.parse_search_page(payload.text, _known_brands())
     if not parsed["satirlar"]:
         raise HTTPException(status_code=422, detail="Listede ilan satırı bulunamadı. Arama sonuç sayfasını olduğu gibi kopyalayın.")
-    return {**parsed, "marka": guess_brand(payload.text)}
+    # arabam satırları markayı kendisi taşır; sahibinden listesinde başlıktan tahmin edilir.
+    return {**parsed, "marka": parsed.get("marka") or guess_brand(payload.text)}
 
 
 @router.post("/manual/save")
