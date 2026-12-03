@@ -243,6 +243,17 @@ def price_in_text(price: int, text: str) -> bool:
     return dotted in text or re.search(rf"(?<!\d){price}(?!\d)", text) is not None
 
 
+def km_in_text(km: Optional[int], text: str) -> bool:
+    """Liste satırı doğrulaması: ilan km değeri kaynak metninde geçmeli ('85.000 km', '85000 km')."""
+    if km is None or km < 0 or not text:
+        return False
+    if km < 1000:
+        return re.search(rf"(?<!\d){km}\s*km\b", text, re.IGNORECASE) is not None
+    dotted = f"{km:,}".replace(",", ".")
+    parts = [re.escape(dotted), re.escape(f"{km:,}"), re.escape(f"{km:,}".replace(",", " ")), str(km)]
+    return re.search(rf"(?<!\d)(?:{'|'.join(parts)})(?!\d)", text) is not None
+
+
 def is_estimate_site(url: str) -> bool:
     parts = urlsplit(url)
     blob = (parts.netloc + parts.path).lower()
@@ -276,11 +287,19 @@ def queries(v: Dict[str, Any], *, widened: bool = False, year_range: Optional[tu
     if year_range and not widened:
         expansion = f", {years}aynı kasa"
     no_year = " ".join(str(p) for p in (v.get("brand"), v.get("model"), v.get("package")) if p)
-    return [
+    base_queries = [
         base + expansion,
         f"{base} satılık ilan arabam.com otosahibi otonomi vavacars satariz" + expansion,
         f"satılık ikinci el {no_year} {years}galeri ilanı borusannext otokoç doğuş oto otoplus carvak" + expansion,
     ][: _search_count()]
+    if widened:
+        if year_range:
+            year_part = f"{year_range[0]}-{year_range[1]}" if year_range[0] != year_range[1] else str(year_range[0])
+        else:
+            year_part = str(year) if year else ""
+        list_parts = [p for p in (no_year, year_part) if p]
+        base_queries.append(f"arabam.com ikinci el {' '.join(list_parts)} satılık ilanları fiyat listesi")
+    return base_queries
 
 
 def _search(query: str, client: httpx.Client, *, prompt: Optional[str] = None, web: bool = True) -> Dict[str, Any]:
@@ -493,28 +512,48 @@ def build_reference(results: List[Dict[str, Any]], v: Dict[str, Any], *, widened
                     year_range: Optional[tuple] = None, generation: Optional[Dict[str, Any]] = None,
                     ambiguous_year: Optional[int] = None, terms: tuple = ()) -> Dict[str, Any]:
     """Arama sonuclarini dogrular, birlestirir ve degerleme motorunun okudugu bicime cevirir."""
-    accepted: Dict[str, Dict[str, Any]] = {}
+    accepted: Dict[tuple, Dict[str, Any]] = {}
     site_stats: Dict[str, Dict[str, int]] = {}
     rejected: Dict[str, int] = {}
+    candidates: List[tuple] = []
+    url_keys: Dict[str, set] = {}
     cost = 0.0
     for res in results:
         cost += float(res.get("cost") or 0)
+        res_sources = res.get("sources") or {}
         for item in res.get("listings") or []:
-            reason = verify(item, res.get("sources") or {}, v, year_window=2 if widened else 1,
+            reason = verify(item, res_sources, v, year_window=2 if widened else 1,
                             km_band_scale=2 if widened else 1, year_range=year_range,
                             ambiguous_year=ambiguous_year, terms=terms)
             if not reason and _condition(item) == "heavy":
                 reason = "ağır hasarlı"
             # Ölçüm doğrulama denemelerine aittir; tekrarlanan arama sonuçları da sayılır.
-            domain = (MANUAL_LABEL if str(item.get("url") or "").startswith(MANUAL_URL)
-                      else (urlsplit(str(item.get("url") or "")).hostname or "bilinmiyor").removeprefix("www."))
+            raw_url = str(item.get("url") or "")
+            is_manual = raw_url.startswith(MANUAL_URL) and bool(item.get("_manual"))
+            domain = (MANUAL_LABEL if raw_url.startswith(MANUAL_URL)
+                      else (urlsplit(raw_url).hostname or "bilinmiyor").removeprefix("www."))
             stats = site_stats.setdefault(domain, {"kabul": 0, "red": 0})
-            stats["red" if reason else "kabul"] += 1
             if reason:
+                stats["red"] += 1
                 rejected[reason] = rejected.get(reason, 0) + 1
                 continue
-            url = str(item["url"]).rstrip("/")
-            accepted[url] = {**item, "url": url, "fiyat_tl": _int(item.get("fiyat_tl"))}
+            url = raw_url.rstrip("/")
+            dedup_key = (url, _int(item.get("yil")), _int(item.get("km")), _int(item.get("fiyat_tl")))
+            candidates.append((item, res_sources, domain, url, dedup_key, is_manual))
+            if not is_manual:
+                url_keys.setdefault(url, set()).add(dedup_key)
+
+    for item, res_sources, domain, url, dedup_key, is_manual in candidates:
+        stats = site_stats[domain]
+        # Aynı URL'den (liste sayfası) birden fazla ilan kabul edilecekse her satırın km'si de
+        # kaynak metninde geçmeli; tek ilanlık URL'lerde ve manuel kayıtlarda mevcut davranış korunur.
+        if not is_manual and len(url_keys.get(url, ())) > 1:
+            if not km_in_text(_int(item.get("km")), res_sources.get(url, "")):
+                stats["red"] += 1
+                rejected["liste satırı doğrulanamadı"] = rejected.get("liste satırı doğrulanamadı", 0) + 1
+                continue
+        stats["kabul"] += 1
+        accepted[dedup_key] = {**item, "url": url, "fiyat_tl": _int(item.get("fiyat_tl"))}
 
     items = list(accepted.values())
     tokens = trim_tokens(v.get("package"))

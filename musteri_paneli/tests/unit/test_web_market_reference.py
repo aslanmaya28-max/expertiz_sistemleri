@@ -113,7 +113,7 @@ def test_get_reference_uc_sorgu_birlestirir(monkeypatch):
         return _arama(STYLE + FR)
 
     ref = wmr.get_reference(ARONA, search=sahte)
-    assert len(sorgular) == 6 and "Style" in sorgular[0]
+    assert len(sorgular) == 7 and "Style" in sorgular[0]
     assert ref["count"] == 3 and ref["package_match"]
 
 
@@ -177,7 +177,7 @@ def test_onbellek_db_hatasinda_arama_surer(monkeypatch):
     assert ref["found"] and ref["market_median_price"] == 1_563_020
 
 
-@pytest.mark.parametrize("age_hours, expected_searches", [(1, 0), (25, 6)])
+@pytest.mark.parametrize("age_hours, expected_searches", [(1, 0), (25, 7)])
 def test_onbellekten_donus_ve_sure_dolunca_yeniden_arama(monkeypatch, age_hours, expected_searches):
     from datetime import datetime, timedelta, timezone
     from unittest.mock import MagicMock
@@ -203,7 +203,7 @@ def test_onbellekten_donus_ve_sure_dolunca_yeniden_arama(monkeypatch, age_hours,
     if expected_searches == 0:
         assert ref["scope"]["cached"] and ref["scope"]["cost_usd"] == 0
     else:
-        assert ref["scope"]["cost_usd"] == 0.054
+        assert ref["scope"]["cost_usd"] == 0.063
     assert ref["scope"]["listed_price"] == 1600000
 
 
@@ -222,20 +222,21 @@ def test_ikinci_tur_yil_km_bandi_birlesim_maliyet_ve_url_tekillestirme():
         _ilan("https://galerim.com/arona/4", 1_540_000, 60_000, "1.0 Style", yil=2022),
         _ilan("https://galerim.com/arona/5", 1_560_000, 70_000, "1.0 Style", yil=2026),
     ]
-    duplicate = {**STYLE[0], "fiyat_tl": 1_475_000}
+    duplicate = dict(STYLE[0])
 
     def search(query):
         calls.append(query)
         return _arama(STYLE if len(calls) <= 3 else expanded + [duplicate])
 
     ref = wmr.get_reference(ARONA, search=search)
-    assert len(calls) == 6
+    assert len(calls) == 7
     assert ref["found"] and ref["count"] == 5
     assert len({s["url"] for s in ref["samples"]}) == 5
     assert ref["scope"]["widened"] and ref["scope"]["year_window"] == 2
-    assert ref["scope"]["cost_usd"] == 0.054
+    assert ref["scope"]["cost_usd"] == 0.063
     assert any("2022-2026" in q for q in calls[3:])
-    assert all("±2" in q for q in calls[3:])
+    assert all("±2" in q for q in calls[3:6])
+    assert "satılık ilanları fiyat listesi" in calls[6]
 
 
 def test_hedef_bes_ise_ikinci_tur_yok():
@@ -251,7 +252,7 @@ def test_iki_tur_sonunda_alt_sinir_ve_hedef_farki(count, found):
     calls = []
     listings = STYLE + [_ilan("https://galerim.com/4", 1_550_000, 25_000, "1.0 Style")]
     ref = wmr.get_reference(ARONA, search=lambda q: calls.append(q) or _arama(listings[:count]))
-    assert len(calls) == 6 and ref["count"] == count
+    assert len(calls) == 7 and ref["count"] == count
     assert ref["found"] is found
 
 
@@ -283,7 +284,7 @@ def test_ikinci_tur_sonucu_onbellekte_tutulur(monkeypatch):
     search = lambda q: calls.append(q) or _arama(STYLE)
     first = wmr.get_reference(ARONA, search=search)
     second = wmr.get_reference(ARONA, search=search)
-    assert len(calls) == 6
+    assert len(calls) == 7
     assert first["scope"]["widened"] and second["count"] == 3
 
 
@@ -304,7 +305,7 @@ def test_aykiri_fiyat_atildiktan_sonra_bes_hedefi_kontrol_edilir():
     outliers = [_ilan(f"https://galerim.com/{n}", price, 25_000, "1.0 Style")
                 for n, price in enumerate((100_000, 4_000_000))]
     ref = wmr.get_reference(ARONA, search=lambda q: calls.append(q) or _arama(STYLE + outliers))
-    assert len(calls) == 6 and ref["count"] == 3
+    assert len(calls) == 7 and ref["count"] == 3
 
 
 def test_onbellek_anahtari_arama_politikasi_surumu_icerir(monkeypatch):
@@ -318,7 +319,8 @@ def test_her_tur_yapilandirilmis_sorgu_sayisini_korur(monkeypatch, searches):
     monkeypatch.setenv("WEB_PRICE_SEARCHES", str(searches))
     calls = []
     ref = wmr.get_reference(ARONA, search=lambda q: calls.append(q) or _arama(STYLE))
-    assert len(calls) == searches * 2 and ref["count"] == 3
+    assert len(calls) == searches * 2 + 1 and ref["count"] == 3
+    assert "satılık ilanları fiyat listesi" in calls[-1]
     assert "sahibinden.com ilanlarını verme" in wmr._PROMPT
 
 
@@ -468,3 +470,88 @@ def test_manuel_kayit_adresi_otomatik_aracta_vites_sayilmaz():
              "paket": "1.0 EcoTSI Style", "beygir": None, "kondisyon": "bilinmiyor", "_manual": True}
     assert wmr.verify(kayit, {}, ARONA) is None
     assert wmr.verify({**kayit, "paket": "1.0 EcoTSI Style Manuel"}, {}, ARONA) == "vites uyumsuz"
+
+
+def test_liste_sayfasi_sorgusu_yalniz_genisletilmis_turda_uretilir(monkeypatch):
+    monkeypatch.delenv("WEB_PRICE_SEARCHES", raising=False)
+    ilk = wmr.queries(ARONA, widened=False)
+    assert len(ilk) == 3
+    assert all("satılık ilanları fiyat listesi" not in q for q in ilk)
+
+    genis = wmr.queries(ARONA, widened=True)
+    assert len(genis) == 4
+    assert genis[-1] == "arabam.com ikinci el Seat Arona 1.0 EcoTSI Style DSG 115 hb 2024 satılık ilanları fiyat listesi"
+
+    aralikli = wmr.queries(ARONA, widened=True, year_range=(2023, 2025))
+    assert aralikli[-1] == "arabam.com ikinci el Seat Arona 1.0 EcoTSI Style DSG 115 hb 2023-2025 satılık ilanları fiyat listesi"
+
+    # WEB_PRICE_SEARCHES=1 olsa bile genişletilmiş turdaki liste sayfası sorgusu kesilmez.
+    monkeypatch.setenv("WEB_PRICE_SEARCHES", "1")
+    kisa = wmr.queries(ARONA, widened=True)
+    assert len(kisa) == 2 and "satılık ilanları fiyat listesi" in kisa[-1]
+
+
+def test_ayni_liste_url_uc_farkli_ilan_ve_tekrar_onleme():
+    liste_url = "https://www.arabam.com/ikinci-el/arazi-suv-pick-up/seat-arona-1-0-ecotsi"
+    ilanlar = [
+        _ilan(liste_url, 1_510_000, 22_000, "1.0 EcoTSI Style", yil=2024),
+        _ilan(liste_url, 1_540_000, 31_500, "1.0 EcoTSI Style", yil=2024),
+        _ilan(liste_url, 1_575_000, 18_000, "1.0 EcoTSI Style", yil=2024),
+    ]
+    sayfa = (
+        "Seat Arona 1.0 EcoTSI Style 2024 22.000 km 1.510.000 TL | "
+        "Seat Arona 1.0 EcoTSI Style 2024 31.500 km 1.540.000 TL | "
+        "Seat Arona 1.0 EcoTSI Style 2024 18000 km 1.575.000 TL"
+    )
+    arama1 = {"listings": ilanlar, "sources": {liste_url: sayfa}, "cost": 0.009}
+    # Aynı 3 ilan ikinci aramada tekrar gelse de toplam yine 3 emsal kalır.
+    arama2 = {"listings": [dict(ilanlar[0]), dict(ilanlar[1]), dict(ilanlar[2])], "sources": {liste_url: sayfa}, "cost": 0.009}
+
+    ref = wmr.build_reference([arama1, arama2], ARONA)
+    assert ref["found"] is True
+    assert ref["raw_count"] == 3
+    assert ref["count"] == 3
+    assert len(ref["samples"]) == 3
+    assert {s["price"] for s in ref["samples"]} == {1_510_000, 1_540_000, 1_575_000}
+
+
+def test_liste_satiri_km_kaynakta_yoksa_reddedilir_tek_ilan_etkilenmez():
+    liste_url = "https://www.arabam.com/ikinci-el/arazi-suv-pick-up/seat-arona-1-0-ecotsi"
+    liste_ilanlar = [
+        _ilan(liste_url, 1_510_000, 22_000, "1.0 EcoTSI Style", yil=2024),
+        _ilan(liste_url, 1_540_000, 31_500, "1.0 EcoTSI Style", yil=2024),
+        _ilan(liste_url, 1_575_000, 45_000, "1.0 EcoTSI Style", yil=2024),  # km metinde yok
+    ]
+    # 22.000 ve 31500 metinde var; 45.000 yok (sadece fiyatı var)
+    sayfa = (
+        "Seat Arona 2024 22.000 km 1.510.000 TL | "
+        "Seat Arona 2024 31500 km 1.540.000 TL | "
+        "Seat Arona 2024 1.575.000 TL"
+    )
+    tek_ilan = _ilan("https://www.batidan2.com/arona-style/884", 1_525_000, 28_000, "1.0 EcoTSI Style", yil=2024)
+    sonuc = {
+        "listings": liste_ilanlar + [tek_ilan],
+        "sources": {liste_url: sayfa, tek_ilan["url"]: "Seat Arona 1.525.000 TL"},  # tek ilanda km metinde yok
+        "cost": 0.009,
+    }
+    ref = wmr.build_reference([sonuc], ARONA)
+    assert ref["found"] is True
+    assert ref["count"] == 3  # 2 doğrulanmış liste satırı + 1 tek ilan
+    assert ref["scope"]["rejected"].get("liste satırı doğrulanamadı") == 1
+    assert {s["price"] for s in ref["samples"]} == {1_510_000, 1_540_000, 1_525_000}
+
+
+def test_manuel_kayitlar_liste_dogrulamasindan_etkilenmez():
+    manual = [
+        {"url": "manuel://arona-liste", "fiyat_tl": 1_510_000, "km": 22_000, "yil": 2024,
+         "paket": "1.0 EcoTSI Style", "kondisyon": "bilinmiyor", "_manual": True},
+        {"url": "manuel://arona-liste", "fiyat_tl": 1_540_000, "km": 30_000, "yil": 2024,
+         "paket": "1.0 EcoTSI Style", "kondisyon": "bilinmiyor", "_manual": True},
+        {"url": "manuel://arona-liste", "fiyat_tl": 1_570_000, "km": 18_000, "yil": 2024,
+         "paket": "1.0 EcoTSI Style", "kondisyon": "bilinmiyor", "_manual": True},
+    ]
+    ref = wmr.build_reference([{"listings": manual, "sources": {}, "cost": 0}], ARONA)
+    assert ref["found"] is True
+    assert ref["count"] == 3
+    assert ref["manual_count"] == 3
+    assert "liste satırı doğrulanamadı" not in ref["scope"]["rejected"]
