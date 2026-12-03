@@ -15,6 +15,9 @@ services:
     branch: degerleme-web-kaynak
     autoDeploy: true
     healthCheckPath: /health
+    # Yeni sürüm yayınlanırken eski sunucu süren değerlemeyi (1-2 dk) bitirsin (04.12.2026: yayın anında
+    # analiz yarıda kesildi). Render varsayılanı 30 sn; uvicorn aynı süre içinde istekleri tamamlar.
+    maxShutdownDelaySeconds: 240
     envVars:
       # --- Zorunlu gizli degerler
       - key: DATABASE_URL          # Supabase > Connect > Session pooler (port 5432) adresi

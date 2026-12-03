@@ -28,4 +28,4 @@ ENV PYTHONPATH=/app \
 EXPOSE 8000
 
 # PORT: Render/Railway verir (yoksa 8000). WEB_CONCURRENCY: calisan islem sayisi (varsayilan 2).
-CMD ["sh", "-c", "exec python -m uvicorn yerimebak_ai_v5.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --no-access-log --timeout-keep-alive 30"]
+CMD ["sh", "-c", "exec python -m uvicorn yerimebak_ai_v5.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --no-access-log --timeout-keep-alive 30 --timeout-graceful-shutdown 230"]
