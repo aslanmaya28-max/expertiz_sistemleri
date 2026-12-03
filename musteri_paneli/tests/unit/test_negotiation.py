@@ -133,11 +133,11 @@ def test_satici_mesaji_kullanici_metni_kalibinda():
     assert m.split("\n\n") == [
         "Merhaba, Skoda Kamiq ilanınızı gördüm. Araç hoşuma gitti, açıkçası ciddi olarak düşünüyorum. "
         "Özellikle 2025 model ve 18.000 km olması benim aradığım özellikler.",
-        # Gerekçe nakit/hızlı ödeme ve alıcının masrafları; başka ilan gösterilmez (03.12.2026).
-        "Ödemeyi nakit ve hızlı yapabilirim, kredi ya da takas beklemeniz gerekmez. Ekspertiz, noter/devir ve ilk "
-        "bakım masrafları da bana ait olacak; bunları hesaba katarak size direkt net bir rakam söylemek istedim. "
-        "1.705.000 TL civarında anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği "
-        "gibiyse uzatmadan alım tarafında ilerlemek isterim.",
+        # Gerekçe emsal/yıl/km karşılaştırması + nakit/hızlı ödeme ve alıcının masrafları; başka ilan gösterilmez.
+        "Benzer ilanları ve aracın yıl/km durumunu karşılaştırdım; ödemeyi nakit ve hızlı yapabilirim, kredi ya da "
+        "takas beklemeniz gerekmez. Ekspertiz, noter/devir ve ilk bakım masrafları da bana ait olacak; bunları "
+        "hesaba katarak size direkt net bir rakam söylemek istedim. 1.705.000 TL civarında anlaşabilirsek gelip "
+        "aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği gibiyse uzatmadan alım tarafında ilerlemek isterim.",
         "Sizin açınızdan da uygunsa konuşalım, belki ortak bir noktada buluşuruz.",
     ]
     tek = _satici_mesaji("2019 Fiat Egea", 2019, None, 627_000, hasarli=True)

@@ -320,3 +320,71 @@ def test_yirmi_eszamanli_degerleme_bes_baglantilik_havuzla(client, scenario, mon
     finally:
         monkeypatch.undo()
         havuz.closeall()
+
+
+def test_degerleme_raporu_indirimi_dort_durum_ve_iptal_sonrasi_acilir(client, admin_token, scenario, monkeypatch):
+    """Uçtan uca: 1) tek sefer uygulanır, 2) ikinci denemede reddedilir, 3) başka hesap reddedilir,
+    4) ekspertiz kapalıyken uygulanmaz; iptal/iade sonrası aynı rapor yeniden kullanılabilir."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from yerimebak_ai_v5.services import pricing_service
+
+    uid, headers, payload, _ = scenario
+    report = client.post('/api/v1/valuation/analyze', headers=headers, json=payload).json()
+    report_no = report['rapor']['report_no']
+
+    # Müşterinin gerçek ödediği kredi birim bedeli (5 kredi = 400 TL -> 80 TL/kredi)
+    sql(
+        """INSERT INTO payment_orders (id, user_id, user_email, package_key, package_name, credits, amount_tl, status, payment_method, paytr_oid)
+           VALUES ('CRTEST80', %s, 'c@test.local', 'paket_5', '5 Kredi', 5, 400, 'approved', 'simulation', 'CRTEST80')""",
+        (uid,),
+    )
+    firms = pricing_service.list_firms()
+    firm_id = firms[0]['id']
+    pkg = firms[0]['packages'][0]
+    pkg_id = pkg['id']
+    appt = (datetime.now(ZoneInfo('Europe/Istanbul')) + timedelta(days=2)).replace(hour=14, minute=0, second=0, microsecond=0).isoformat()
+
+    req_body = {
+        'firm_id': firm_id, 'package_id': pkg_id, 'city': 'İstanbul', 'district': 'Kadıköy',
+        'address': 'Caferağa Mah. Test Sk. No:1', 'appointment_at': appt,
+        'seller_name': 'Satıcı Test', 'seller_phone': '05321234567',
+        'not_found_accepted': True, 'contract_accepted': True,
+        'vehicle': {'brand': 'Seat', 'model': 'Leon', 'year': 2021},
+        'valuation_report_no': report_no,
+    }
+
+    # 4) Ekspertiz kapalıyken uygulanmaz
+    monkeypatch.setenv('APP_EXPERTIZ_ENABLED', 'false')
+    closed_q = client.get(f'/api/v1/expertiz/quote?firm_id={firm_id}&package_id={pkg_id}&valuation_report_no={report_no}', headers=headers)
+    assert closed_q.status_code == 422 and closed_q.json()['detail']['code'] == 'indirim_kapali'
+    assert client.get('/api/v1/valuation/discount-status', headers=headers).json()['aktif'] is False
+
+    # Ekspertiz açık -> 1) indirim bir kez uygulanır (80 TL düşer)
+    monkeypatch.setenv('APP_EXPERTIZ_ENABLED', 'true')
+    assert client.get('/api/v1/valuation/discount-status', headers=headers).json() == {'aktif': True, 'tutarTl': 80.0}
+    q = client.get(f'/api/v1/expertiz/quote?firm_id={firm_id}&package_id={pkg_id}&valuation_report_no={report_no}', headers=headers)
+    assert q.status_code == 200, q.text
+    assert q.json()['totals']['valuation_discount_tl'] == 80.0
+    expected_total = pricing_service.expertiz_totals(pricing_service.get_service_fee_tl(), pkg['price'], 80.0)['total_tl']
+    assert q.json()['totals']['total_tl'] == expected_total
+
+    # 3) Başka hesabın raporu reddedilir (admin kendi hesabıyla müşterinin raporunu kullanamaz)
+    other_q = client.get(f'/api/v1/expertiz/quote?firm_id={firm_id}&package_id={pkg_id}&valuation_report_no={report_no}', headers=_auth(admin_token))
+    assert other_q.status_code == 403 and other_q.json()['detail']['code'] == 'rapor_baska_hesap'
+
+    # Ödeme başlat (simülasyon) -> indirim kaydedilir
+    created = client.post('/api/v1/expertiz/requests', headers=headers, json=req_body)
+    assert created.status_code == 200, created.text
+    assert created.json()['totals']['valuation_discount_tl'] == 80.0
+    assert created.json()['amount_tl'] == expected_total
+    req_id = created.json()['request_id']
+
+    # 2) İkinci denemede aynı rapor reddedilir
+    again = client.post('/api/v1/expertiz/requests', headers=headers, json=req_body)
+    assert again.status_code == 409 and again.json()['detail']['code'] == 'rapor_kullanilmis'
+
+    # İptal / iade sonrası aynı rapor yeniden kullanılabilir
+    sql("UPDATE expertiz_requests SET status='Iptal', payment_status='refunded' WHERE id=%s", (req_id,))
+    reopened = client.get(f'/api/v1/expertiz/quote?firm_id={firm_id}&package_id={pkg_id}&valuation_report_no={report_no}', headers=headers)
+    assert reopened.status_code == 200 and reopened.json()['totals']['valuation_discount_tl'] == 80.0

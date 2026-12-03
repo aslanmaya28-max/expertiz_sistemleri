@@ -45,9 +45,12 @@ export default function FiyatOzeti({ sonuc }: { sonuc: ValuationResult }) {
       {ozet?.piyasaKonumu?.metin && (
         <p className="yb-market-position-note">{ozet.piyasaKonumu.metin}</p>
       )}
+      {ozet?.kararOzeti && (
+        <p className="yb-decision-summary">{ozet.kararOzeti}</p>
+      )}
       {(sonuc.getiri?.birYil?.tahminiDeger ?? 0) > 0 && (
         <p className="yb-one-year-preview">
-          1 yıl sonra tahmini piyasa değeri: <strong>{tl(sonuc.getiri?.birYil?.tahminiDeger)}</strong>{" "}
+          Bu aracı son teklif fiyatınızdan alırsanız 1 yıl sonraki tahmini piyasa değeri: <strong>{tl(sonuc.getiri?.birYil?.tahminiDeger)}</strong>{" "}
           <a href="#enflasyon">(ayrıntı: Enflasyona göre kazanç tahmini)</a>
         </p>
       )}

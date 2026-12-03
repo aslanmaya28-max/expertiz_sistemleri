@@ -64,6 +64,8 @@ def ensure_schema() -> None:
         cursor.execute("ALTER TABLE expertiz_requests ADD COLUMN IF NOT EXISTS paytr_oid TEXT")
         cursor.execute("ALTER TABLE expertiz_requests ADD COLUMN IF NOT EXISTS paid_at TEXT")
         cursor.execute("ALTER TABLE expertiz_requests ADD COLUMN IF NOT EXISTS failed_reason TEXT")
+        cursor.execute("ALTER TABLE expertiz_requests ADD COLUMN IF NOT EXISTS valuation_report_no TEXT")
+        cursor.execute("ALTER TABLE expertiz_requests ADD COLUMN IF NOT EXISTS valuation_discount_tl NUMERIC(12, 2) NOT NULL DEFAULT 0")
         cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_expertiz_requests_paytr_oid ON expertiz_requests(paytr_oid)")
         conn.commit()
         _schema_ready = True
@@ -233,14 +235,41 @@ def _clean_vehicle(raw: Any) -> Dict[str, Any]:
     return vehicle
 
 
-def quote_expertiz(firm_id: str, package_id: str) -> Dict[str, Any]:
+def quote_expertiz(
+    firm_id: str,
+    package_id: str,
+    user: Optional[Dict[str, Any]] = None,
+    valuation_report_no: Optional[str] = None,
+) -> Dict[str, Any]:
     selected = pricing_service.find_package(firm_id, package_id)
     if not selected:
         return _error("Geçersiz veya artık sunulmayan ekspertiz firma/paket seçimi")
     fee = pricing_service.get_service_fee_tl()
     package_price = float(selected["package"]["price"])
-    totals = pricing_service.expertiz_totals(fee, package_price)
-    return {"success": True, "selected": selected, "totals": totals}
+    discount_tl = 0.0
+    discount_info: Optional[Dict[str, Any]] = None
+    if valuation_report_no and str(valuation_report_no).strip():
+        if not user:
+            return {"error": "Değerleme raporu indirimi için giriş yapmalısınız.", "http_status": 401, "code": "giris_gerekli"}
+        from yerimebak_ai_v5.services import valuation_discount
+
+        ensure_schema()
+        conn = DatabaseConfig.get_connection()
+        try:
+            cur = conn.cursor()
+            check = valuation_discount.dogrula_ve_hesapla(cur, user, str(valuation_report_no))
+            conn.commit()
+        finally:
+            DatabaseConfig.return_connection(conn)
+        if "error" in check:
+            return check
+        discount_tl = float(check["amount_tl"])
+        discount_info = check
+    totals = pricing_service.expertiz_totals(fee, package_price, valuation_discount_tl=discount_tl)
+    out: Dict[str, Any] = {"success": True, "selected": selected, "totals": totals}
+    if discount_info:
+        out["valuation_discount"] = discount_info
+    return out
 
 
 def start_expertiz_checkout(payload: Dict[str, Any], user: Dict[str, Any], user_ip: str) -> Dict[str, Any]:
@@ -266,10 +295,17 @@ def _start_expertiz_checkout(payload: Dict[str, Any], user: Dict[str, Any], user
     if hata:
         return hata
 
-    quote = quote_expertiz(str(payload.get("firm_id") or ""), str(payload.get("package_id") or ""))
+    report_no = str(payload.get("valuation_report_no") or "").strip() or None
+    quote = quote_expertiz(
+        str(payload.get("firm_id") or ""),
+        str(payload.get("package_id") or ""),
+        user=user,
+        valuation_report_no=report_no,
+    )
     if "error" in quote:
         return quote
     selected, totals = quote["selected"], quote["totals"]
+    discount_tl = float(totals.get("valuation_discount_tl") or 0.0)
     kapali = _odeme_kapali()
     if kapali:
         return kapali
@@ -290,6 +326,7 @@ def _start_expertiz_checkout(payload: Dict[str, Any], user: Dict[str, Any], user
         "vehicle": vehicle,
         "randevu": ekler["randevu"],
         "bulunamama_onayi": True,
+        "valuation_report_no": report_no,
     }
     snapshot = {
         "payload": clean_payload,
@@ -302,14 +339,20 @@ def _start_expertiz_checkout(payload: Dict[str, Any], user: Dict[str, Any], user
     try:
         cursor = conn.cursor()
         _ensure_expertiz_requests_schema(cursor)
+        if report_no:
+            from yerimebak_ai_v5.services import valuation_discount
+            check = valuation_discount.dogrula_ve_hesapla(cursor, user, report_no)
+            if "error" in check:
+                conn.rollback()
+                return check
         cursor.execute(
             """
             INSERT INTO expertiz_requests (
                 id, user_id, user_email, listing_id, listing_url, plate, city,
                 firm_id, firm_name, package_id, package_name, service_fee_tl,
-                package_price_tl, vat_tl, total_tl, status, payment_status,
-                data, created_at, updated_at, paytr_oid
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'OdemeBekliyor', 'pending', %s, %s, %s, %s)
+                package_price_tl, vat_tl, total_tl, valuation_report_no, valuation_discount_tl,
+                status, payment_status, data, created_at, updated_at, paytr_oid
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'OdemeBekliyor', 'pending', %s, %s, %s, %s)
             """,
             (
                 request_id, str(user.get("id", "")), user.get("email", ""),
@@ -317,6 +360,7 @@ def _start_expertiz_checkout(payload: Dict[str, Any], user: Dict[str, Any], user
                 clean_payload["city"], selected["firm"]["id"], selected["firm"]["name"],
                 selected["package"]["id"], selected["package"]["name"], totals["service_fee_tl"],
                 totals["package_price_tl"], totals["vat_tl"], totals["total_tl"],
+                report_no, discount_tl,
                 json.dumps(snapshot, ensure_ascii=False, default=str), now, now, oid,
             ),
         )
@@ -324,15 +368,14 @@ def _start_expertiz_checkout(payload: Dict[str, Any], user: Dict[str, Any], user
     finally:
         DatabaseConfig.return_connection(conn)
 
-    payment = _start_payment(
-        oid, user, totals["total_tl"],
-        [
-            paytr_service.basket_line("YerimeBak Hizmet Bedeli", totals["service_fee_tl"]),
-            paytr_service.basket_line(f"{selected['firm']['name']} - {selected['package']['name']}", totals["package_price_tl"]),
-            paytr_service.basket_line("KDV", totals["vat_tl"]),
-        ],
-        user_ip,
-    )
+    basket = [
+        paytr_service.basket_line("YerimeBak Hizmet Bedeli", totals["service_fee_tl"]),
+        paytr_service.basket_line(f"{selected['firm']['name']} - {selected['package']['name']}", totals["package_price_tl"]),
+        paytr_service.basket_line("KDV", totals["vat_tl"]),
+    ]
+    if discount_tl > 0:
+        basket.append(paytr_service.basket_line(f"Değerleme raporu indirimi ({report_no})", -discount_tl))
+    payment = _start_payment(oid, user, totals["total_tl"], basket, user_ip)
     if "error" in payment:
         _mark_failed(oid, payment["error"])
         return payment

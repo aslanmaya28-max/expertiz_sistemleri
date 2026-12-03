@@ -145,6 +145,56 @@ def confidence_level(score: int, flags: List[Dict[str, Any]]) -> str:
 EXPLAIN_GAP_PCT = 12.0
 
 
+def _karar_ozeti(
+    *, konum: str, agir_hasar: bool, dusuk_fiyat: Optional[str], buyuk_fark: bool,
+    hasar_kalemi_var: bool, tramer_var: bool,
+) -> str:
+    """Rapor başındaki tek paragraf karar özeti. karar.sonuc / aciklama / guvenSeviyesi KULLANILMAZ."""
+    if agir_hasar:
+        return ("Bildirilen ağır hasar bulgusu nedeniyle aracın şasi ve yapısal durumu yerinde ekspertizle "
+                "netleşmeden satın alma kararı verilmemelidir.")
+    if dusuk_fiyat:
+        return ("İlan fiyatı hesaplanan değere göre dikkat çekici ölçüde düşük görünüyor; fiyatın nedeni "
+                "satıcıdan öğrenilmeden ve araç yerinde ekspertizle incelenmeden alım kararı verilmemelidir.")
+    if konum == "ustunde" or buyuk_fark:
+        if hasar_kalemi_var or tramer_var:
+            return ("İlan fiyatı hesaplanan piyasa değerinin üzerinde kalıyor; bildirilen hasar veya tramer "
+                    "(sigorta hasar kaydı) beyanları yerinde ekspertizle doğrulanır ve fiyat son teklif "
+                    "seviyesine inerse satın almaya uygun hâle gelir.")
+        return ("İlan fiyatı hesaplanan piyasa değerinin üzerinde kalıyor; pazarlık planındaki son teklif "
+                "seviyesine inilebilirse ve satıcı beyanları yerinde ekspertizle doğrulanırsa satın almaya "
+                "uygun hâle gelir.")
+    if hasar_kalemi_var or tramer_var:
+        return ("İlan fiyatı piyasa koşullarıyla dengeli bir seviyede; bildirilen kaporta veya tramer "
+                "(sigorta hasar kaydı) beyanları yerinde ekspertizle doğrulanırsa araç satın almaya uygun görünüyor.")
+    return ("İlan fiyatı piyasa koşullarıyla dengeli ve makul bir seviyede; satıcı beyanları yerinde "
+            "ekspertizle doğrulanırsa araç satın almaya uygun görünüyor.")
+
+
+def first_look_checklist(fuel: Optional[str] = None) -> List[str]:
+    """Ekspertizden önce 5 dakikalık ilk bakış: araç tipine göre 5 madde (elektrikli araçta egzoz yerine batarya)."""
+    yak = (fuel or "").casefold()
+    elektrikli = "elektrik" in yak and "hibrit" not in yak and "hybrid" not in yak
+    ucuncu = (
+        "Şarj soketi ve batarya sağlığı raporu: şarj soketinde aşınma veya ısınma izi olmadığına bakın, "
+        "güncel batarya sağlığı (SoH) raporunu isteyin."
+        if elektrikli else
+        "Soğuk motorda ilk çalıştırma: motor soğukken çalıştırıp egzoz dumanı rengini (mavi, beyaz veya "
+        "yoğun siyah duman) ve düzensiz sesi gözlemleyin."
+    )
+    return [
+        "Cam üretim tarihleri: tüm camların köşesindeki üretim yılının aracın model yılıyla ve birbiriyle "
+        "uyumlu olduğuna bakın.",
+        "Kaput, kapı ve çamurluk cıvataları: menteşe ve bağlantı cıvatalarında boya çatlağı ya da anahtar "
+        "izi olup olmadığını kontrol edin.",
+        ucuncu,
+        "Klima ve havalandırma: klimayı en soğuk ve en sıcak ayarda, fanı tüm kademelerde çalıştırıp koku "
+        "ve üfleme gücünü test edin.",
+        "Şasi numarası (VIN): ön cam altındaki ve kapı içindeki şasi numarasının ruhsattaki numarayla "
+        "birebir aynı olduğunu doğrulayın.",
+    ]
+
+
 def decision_summary(
     *, price: float, degerleme: Dict[str, Any], recommended: float, verdict_key: str,
     karar: str, karar_aciklama: str, confidence: int, flags: List[Dict[str, Any]],
@@ -246,12 +296,23 @@ def decision_summary(
 
     if any((k.get("tutar") or 0) > 0 for k in kalemler) and "yerinde inceletin" not in adim:
         adim += " Bildirilen hasarı ve onarım kalitesini aracı yerinde inceleterek doğrulatın."
+    tramer_var = any("tramer" in str(k.get("baslik") or "").casefold() and (k.get("tutar") or 0) > 0 for k in kalemler)
+    hasar_kalemi_var = any((k.get("tutar") or 0) > 0 for k in kalemler)
+    karar_ozeti = _karar_ozeti(
+        konum=konum,
+        agir_hasar=bool(degerleme.get("agirHasar")),
+        dusuk_fiyat=dusuk_fiyat,
+        buyuk_fark=buyuk_fark,
+        hasar_kalemi_var=hasar_kalemi_var,
+        tramer_var=tramer_var,
+    )
     piyasa_kaynagi = reference.get("source")
     return {
         "karar": {"sonuc": sonuc, "aciklama": aciklama, "guvenSeviyesi": level,
                   "hesaplananEgilim": karar if sonuc == LOW_CONFIDENCE_VERDICT else None},
         "ozet": {
             "piyasaKonumu": {"durum": konum, "metin": konum_metni},
+            "kararOzeti": karar_ozeti,
             "adilFiyat": {"min": aralik.get("min"), "max": aralik.get("max")},
             "riskler": riskler[:4],
             "pazarlikGerekceleri": gerekceler[:3],
@@ -799,7 +860,26 @@ def _analyze_once(user: Dict[str, Any], payload: Dict[str, Any]) -> Dict[str, An
                   "Bu model/motor için kaynağı doğrulanmış bilinen sorun bulunamadı."
                   if not risks.get("riskler") else None),
     }
+    result["ilkBakis"] = first_look_checklist(fuel)
     result["bakim"] = vehicle_risk.upcoming_maintenance(risk_vehicle, risks)
+    from yerimebak_ai_v5.services import ownership_cost
+    ownership = ownership_cost.build_ownership_cost(
+        brand=brand, model=model, year=year, km=km, package=package, fuel=fuel, hp=hp,
+        piyasa_degeri=ai_value,
+    )
+    if ownership:
+        result["sahipOlmaMaliyeti"] = ownership
+        parts_note = []
+        if ownership.get("mtv"):
+            parts_note.append(f"2026 MTV tarifesi ({ownership['mtv'].get('gecerlilikTarihi')})")
+        if ownership.get("yakit") and ownership["yakit"].get("fiyatTarihi"):
+            parts_note.append(f"yakıt fiyatı {ownership['yakit']['fiyatTarihi']}")
+        parts_note.append("yakıt tüketimi web kaynaklı tahmindir")
+        result["bilgiKaynaklari"].append({
+            "alan": "Yıllık maliyet",
+            "kaynak": "tahmin",
+            "aciklama": "; ".join(parts_note).capitalize(),
+        })
     if parts:
         result["bakim"].insert(0, {
             "baslik": "Değişen / boyalı parçaların kontrolü",

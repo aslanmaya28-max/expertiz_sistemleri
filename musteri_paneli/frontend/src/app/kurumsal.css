@@ -2177,6 +2177,7 @@ button:disabled {
 .yb-top-prices { display: grid; gap: 12px; }
 .yb-top-price-cards { display: grid; gap: 16px; }
 .yb-market-position-note { padding: 12px 16px; border-radius: 14px; background: var(--yb-mint-surface); border-left: 4px solid var(--yb-green); font-size: 14px; font-weight: 600; color: var(--yb-brand-band); }
+.yb-decision-summary { padding: 12px 16px; border-radius: 12px; background: var(--yb-report-white); border: 1px solid var(--yb-line); font-size: 14px; line-height: 1.6; color: var(--yb-ink); }
 .yb-one-year-preview { margin-top: 10px; font-size: 14px; color: var(--yb-brand-band); }
 .yb-one-year-preview a { margin-left: 4px; font-size: 13px; color: var(--yb-green-text, var(--yb-brand-band)); text-decoration: underline; }
 .yb-price-details-grid { display: grid; gap: 14px; margin-top: 16px; }

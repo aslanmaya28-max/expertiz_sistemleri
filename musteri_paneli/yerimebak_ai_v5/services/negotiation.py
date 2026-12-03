@@ -114,12 +114,13 @@ def _satici_mesaji(vehicle_title: str, year: Optional[int], km: Optional[int], a
         giris += f" Özellikle {' ve '.join(ozellik)} olması benim aradığım özellikler."
     elif ozellik:
         giris += f" Özellikle {ozellik[0]} olması benim için önemli."
-    # Gerekçe başka ilan değil (satıcıyı kızdırır, 03.12.2026): nakit/hızlı ödeme ve alıcının üstleneceği masraflar.
+    # Gerekçe başka ilan değil (satıcıyı kızdırır, 03.12.2026): emsal/yıl/km karşılaştırması + nakit/hızlı ödeme + masraflar.
     bakis = (" İlandaki boya/değişen bilgisini de hesaba kattım." if hasarli else "")
-    teklif = (f"Ödemeyi nakit ve hızlı yapabilirim, kredi ya da takas beklemeniz gerekmez. Ekspertiz, noter/devir "
-              f"ve ilk bakım masrafları da bana ait olacak; bunları hesaba katarak size direkt net bir rakam söylemek "
-              f"istedim.{bakis} {_tl(acilis)} civarında anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. "
-              f"Her şey söylendiği gibiyse uzatmadan alım tarafında ilerlemek isterim.")
+    teklif = (f"Benzer ilanları ve aracın yıl/km durumunu karşılaştırdım; ödemeyi nakit ve hızlı yapabilirim, kredi "
+              f"ya da takas beklemeniz gerekmez. Ekspertiz, noter/devir ve ilk bakım masrafları da bana ait olacak; "
+              f"bunları hesaba katarak size direkt net bir rakam söylemek istedim.{bakis} {_tl(acilis)} civarında "
+              f"anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği gibiyse uzatmadan alım "
+              f"tarafında ilerlemek isterim.")
     kapanis = "Sizin açınızdan da uygunsa konuşalım, belki ortak bir noktada buluşuruz."
     return "\n\n".join([giris, teklif, kapanis])
 
@@ -216,7 +217,7 @@ def build_plan(
             "Fiyat zaten adil aralığın altında; pazarlık payı sınırlı.",
             f"Küçük bir indirim isteyin: {_tl(acilis)} ile açın.",
             f"Son teklifiniz {_tl(hedef)}: bunun üstüne çıkmayın.",
-            "Hızlı davranın ama ödeme yapmadan önce aracı yerinde inceletin.",
+            "Son fiyatı ekspertiz sonucuna bağlayın: hızlı davranın ama ödeme yapmadan önce aracı yerinde inceletin.",
         ]
     elif piyasa_alti:
         adimlar = [
@@ -228,7 +229,8 @@ def build_plan(
     else:
         adimlar = [
             f"{_tl(acilis)} teklifiyle açın; nakit ve hızlı ödeme yapabileceğinizi söyleyin.",
-            f"Son teklifiniz {_tl(hedef)}: karşı teklif gelirse en fazla bu tutara kadar çıkın.",
+            "Karşı teklif gelirse bakım ve hasar gerekçelerinizi sakin bir dille paylaşın.",
+            f"Son teklifiniz {_tl(hedef)}: masadan kalkma sınırınız budur, bunun üstüne çıkmayın.",
             "Son fiyatı ekspertiz sonucuna bağlayın: incelemede beyan dışı hasar çıkarsa fiyat yeniden konuşulur.",
         ]
 

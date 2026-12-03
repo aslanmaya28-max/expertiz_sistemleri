@@ -236,7 +236,7 @@ class ValuationPDF(FPDF):
         self.cell(0, 6, f'YerimeBak araç değerleme raporu • sayfa {self.page_no()}/{{nb}}{identity}', align='C')
 
 
-def build_pdf(report, ornek=False):
+def build_pdf(report, ornek=False, indirim=None):
     pdf = ValuationPDF()
     pdf.ornek = ornek
     pdf.verification_code = '' if ornek else report['rapor']['verification_code']
@@ -332,10 +332,10 @@ def build_pdf(report, ornek=False):
             if lines:
                 pdf.add_page()
 
-    def cards(items, note=None, sizes=None, dark=None, highlight=None):
+    def cards(items, note=None, sizes=None, dark=None, highlight=None, subtitles=None):
         """Fiyat kartları. Köşeli dikdörtgen kalır: PDF–web eşlik testi kartı dikdörtgeninden bulur.
         dark: koyu yeşil kart (ilan fiyatı); highlight: nane kenarlı vurgulu kart (son teklif fiyatı)."""
-        gap, height = 4, 36 if note else 27
+        gap, height = 4, 36 if (note or subtitles) else 27
         width = (pdf.epw-gap*(len(items)-1))/len(items)
         ensure(height+6)
         top, left = pdf.get_y(), pdf.l_margin
@@ -352,7 +352,11 @@ def build_pdf(report, ornek=False):
             pdf.set_y(top+13)
             size = sizes[index] if sizes else 15
             text(value, True, size, WHITE if koyu else BAND, width=width-8, x=x+4.5, line_height=6)
-            if note and index == len(items)-1:
+            sub = subtitles[index] if (subtitles and index < len(subtitles)) else None
+            if sub:
+                pdf.set_y(top+24)
+                text(sub, size=7.5, color=WHITE if koyu else MUTED, width=width-8, x=x+4.5, line_height=3.6)
+            elif note and index == len(items)-1:
                 pdf.set_y(top+25)
                 text(note, size=7.5, color=WHITE if koyu else MUTED, width=width-8, x=x+4.5, line_height=3.5)
         pdf.set_y(top+height+4)
@@ -365,7 +369,7 @@ def build_pdf(report, ornek=False):
         pdf.rect(pdf.l_margin, cta_top, pdf.epw, 34, style='F', round_corners=True, corner_radius=4)
         pdf.set_y(cta_top+5)
         text('Bu aracı YerimeBak ile yerinde inceletin', True, 12.5, WHITE, x=pdf.l_margin+6, width=pdf.epw-12, line_height=6)
-        text('Satın almadan önce ilan beyanlarını ve bakım geçmişini yerinde uzman incelemesiyle doğrulatın. Ekspertiz talebi oluşturun:',
+        text('Satın almadan önce satıcı beyanlarını aracın başında doğrulatın → YerimeBak Yerinde Ekspertiz Talebi oluşturun',
              size=9, color=WHITE, x=pdf.l_margin+6, width=pdf.epw-12, line_height=4.5)
         text('https://www.yerimebak.com.tr/ekspertiz-talebi', True, 9.5, MINT, x=pdf.l_margin+6, width=pdf.epw-12,
              line_height=5, link='https://www.yerimebak.com.tr/ekspertiz-talebi')
@@ -663,10 +667,14 @@ def build_pdf(report, ornek=False):
     market_position = (summary.get('piyasaKonumu') or {}).get('metin')
     if market_position:
         info_box(market_position, fill=LIGHT, accent=BRAND, text_color=BAND, bold=True)
+    if summary.get('kararOzeti'):
+        ensure(measure(summary['kararOzeti'], size=9.5) + 4)
+        text(summary['kararOzeti'], size=9.5, color=INK)
+        pdf.ln(2)
     # Enflasyon bölümüne merak uyandıran tek satırlık ön izleme.
     one_year = ((report.get('getiri') or {}).get('birYil') or {}).get('tahminiDeger')
     if isinstance(one_year, (int, float)) and one_year > 0:
-        text(f'1 yıl sonra tahmini piyasa değeri: {_money(one_year)} (ayrıntı: Enflasyona göre kazanç tahmini)',
+        text(f'Bu aracı son teklif fiyatınızdan alırsanız 1 yıl sonraki tahmini piyasa değeri: {_money(one_year)}',
              True, 9.5, BAND)
 
     # Özet: Piyasaya göre fiyatı ve Adil fiyat satırları kalkar; CTA "En önemli riskler" altına gelir.
@@ -709,7 +717,10 @@ def build_pdf(report, ornek=False):
         cards([
             ('Açılış teklifi', _money(plan.get('acilisTeklifi'))),
             ('Son teklif fiyatı', _money(_final_offer(plan))),
-        ], sizes=[15, 15], highlight=1)
+        ], sizes=[15, 15], highlight=1, subtitles=[
+            'Pazarlığı başlatacağınız ilk rakam',
+            'Masadan kalkma sınırınız — bu rakamın üzerine çıkmayın',
+        ])
         gain = _expected_gain(plan, vehicle.get('ilanFiyati'))
         if gain is not None:
             text('Beklenen kazanç: ' + _gain_text(gain), True, 10, BAND)
@@ -768,6 +779,50 @@ def build_pdf(report, ornek=False):
         note = ' · '.join(str(v) for v in (projection.get('kaynak'), tarih) if v)
         text(((note + '. ') if note else '') + _inflation_note(projection.get('aciklama')), size=8.5, color=MUTED)
 
+    # Modül 4: Alırsanız yıllık sabit giderler (yalnız 2026 MTV + yakıt gideri; Enflasyon bölümünden hemen sonra)
+    ownership = report.get('sahipOlmaMaliyeti')
+    if isinstance(ownership, dict):
+        def _range_tl(entry):
+            if not isinstance(entry, dict):
+                return None
+            lo, hi = entry.get('min'), entry.get('max')
+            if not isinstance(lo, (int, float)) or not isinstance(hi, (int, float)):
+                return None
+            return _money(lo) if lo == hi else f'{_num(lo)} – {_num(hi)} TL'
+
+        cost_rows = []
+        cost_sources = []
+        mtv = ownership.get('mtv')
+        if isinstance(mtv, dict) and _range_tl(mtv):
+            cost_rows.append(('MTV (yıllık motorlu taşıtlar vergisi)', _range_tl(mtv), mtv.get('not') or ''))
+            if mtv.get('kaynakUrl'):
+                cost_sources.append(mtv['kaynakUrl'])
+        yakit = ownership.get('yakit')
+        if isinstance(yakit, dict) and _range_tl(yakit):
+            y_note = (f"{_num(yakit.get('yillikKm', 15000))} km × {str(yakit.get('tuketim')).replace('.', ',')} "
+                      f"{yakit.get('birim') or ''} × {str(yakit.get('birimFiyat')).replace('.', ',')} {yakit.get('fiyatBirim') or ''}")
+            if yakit.get('fiyatTarihi'):
+                y_note += f" ({yakit['fiyatTarihi']})"
+            cost_rows.append(('Yıllık yakıt gideri', _range_tl(yakit), y_note))
+            if yakit.get('kaynakUrl'):
+                cost_sources.append(yakit['kaynakUrl'])
+        if cost_rows:
+            heading('Alırsanız yıllık sabit giderler', min_follow=44)
+            table(('Kalem', 'Tahmini tutar', 'Not'), cost_rows, (2.6, 1.9, 3.5), ('LEFT', 'RIGHT', 'LEFT'),
+                  font_size=8.5, padding=1.8, line_height=4.5)
+            toplam = ownership.get('toplam')
+            if isinstance(toplam, dict) and _range_tl(toplam):
+                info_box(f"{toplam.get('etiket') or 'Yaklaşık yıllık toplam'}: {_range_tl(toplam)}",
+                         fill=LIGHT, accent=BRAND, text_color=BAND, bold=True)
+            meta_notes = []
+            if isinstance(mtv, dict) and mtv.get('kaynak'):
+                meta_notes.append(f"MTV: {mtv['kaynak']}")
+            if isinstance(yakit, dict) and yakit.get('fiyatNotu'):
+                meta_notes.append(f"Yakıt: {yakit['fiyatNotu']}")
+            if meta_notes:
+                text(' · '.join(meta_notes), size=8, color=MUTED)
+            source_links(cost_sources)
+
     # Riskler ve şikâyetler
     risks = report.get('modelRiskleri') or {}
     # Eski kayıtlarda düşük güvenli maddeler olabilir; müşteriye gösterilmez.
@@ -798,6 +853,11 @@ def build_pdf(report, ornek=False):
         if not complaints:
             text('Birden fazla kaynakta tekrarlanan kullanıcı şikâyeti bulunamadı.')
         issue_details(complaints, complaint_details, measure_complaint_block)
+    first_look = report.get('ilkBakis') or []
+    if first_look:
+        heading('5 dakikalık ilk bakış (ekspertiz öncesi)')
+        for index, check in enumerate(first_look, 1):
+            bullet(check, index)
     if 'bakim' in report:
         heading('Bu kilometrede doğrulanacak bakımlar')
         # Açıklama her maddede aynı: bir kez yazılır, maddeler kısa liste olur.
@@ -912,6 +972,37 @@ def build_pdf(report, ornek=False):
         if legacy_comparable_warning(warning):
             continue
         text(warning)
+
+    # Modül 8: ROI kutusu (yalnız ekspertiz aktifken ve canlı raporda) + Paylaşım özeti (her zaman)
+    if not ornek and isinstance(indirim, dict) and indirim.get('aktif') and isinstance(indirim.get('tutar_tl'), (int, float)) and indirim['tutar_tl'] > 0 and plan:
+        gain_roi = _expected_gain(plan, vehicle.get('ilanFiyati'))
+        if gain_roi is not None:
+            n_tl = _num(indirim['tutar_tl'])
+            rno = identity.get('report_no') or ''
+            roi_text = (
+                f"Bu rapor için ödediğiniz {n_tl} TL karşılığında pazarlık planıyla {_gain_text(gain_roi)} tasarruf "
+                f"potansiyeli elde ettiniz. Aracı almaya karar verirseniz bu rapor numarasıyla ({rno}) "
+                f"YerimeBak Yerinde Ekspertiz'de {n_tl} TL rapor ücretinizi faturanızdan düşüyoruz."
+            )
+            panel('Rapor ücreti indirimi', roi_text, fill=LIGHT, accent=BAND)
+
+    pos_short = {
+        'altinda': 'Piyasanın altında',
+        'uyumlu': 'Piyasayla uyumlu',
+        'ustunde': 'Piyasanın üstünde',
+    }.get((summary.get('piyasaKonumu') or {}).get('durum') or '', '')
+    pkg_part = f" {vehicle['paket']}" if vehicle.get('paket') else ''
+    share_lines = [
+        f"{vehicle.get('yil') or ''} {vehicle.get('marka') or ''} {vehicle.get('model') or ''}{pkg_part} · {_num(vehicle.get('km'))} km".strip(),
+        f"İlan: {_money(vehicle.get('ilanFiyati'))} · YerimeBak piyasa değeri: {_money(_market_value(valuation))}",
+    ]
+    if pos_short:
+        share_lines.append(pos_short)
+    final_offer_share = _final_offer(plan or {}) or valuation.get('tavsiyeFiyat')
+    if final_offer_share:
+        share_lines.append(f"Son teklif önerisi: {_money(final_offer_share)}")
+    share_lines.append('YerimeBak Araç Değerleme Raporu ile analiz edildi')
+    panel('Paylaşım özeti', '\n'.join(share_lines), fill=LIGHT, accent=BRAND)
 
     # 10. Bilgi kaynakları + Dijital doğrulama her zaman kendi temiz son sayfasında başlar.
     if pdf.get_y() > pdf.t_margin + 10:

@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import type { ValuationResult } from "@/lib/api";
-import { guvenliWebAdresi } from "@/lib/ekspertizOnDoldurma";
+import { ekspertizTalepAdresi, guvenliWebAdresi } from "@/lib/ekspertizOnDoldurma";
 import RaporBasligi from "./RaporBasligi";
-import FiyatOzeti, { FiyatAyrintilari, bineYuvarla } from "./FiyatOzeti";
+import FiyatOzeti, { FiyatAyrintilari, bineYuvarla, piyasaDegeriHesapla } from "./FiyatOzeti";
 import Ikon from "./Ikon";
 import { AkilliAliciBolumleri, GecisYiliKutusu, SonrakiAdim } from "./AkilliAliciBolumleri";
 
@@ -69,6 +70,7 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
       </div>
       <AkilliAliciBolumleri sonuc={sonuc} bolum="mesaj" />
       {getiri && <GetiriKarti getiri={getiri} />}
+      {sonuc.sahipOlmaMaliyeti && <SahipOlmaMaliyetiKarti maliyet={sonuc.sahipOlmaMaliyeti} />}
       {sonuc.ekspertizRaporu && <section className="rounded-xl border border-kenarlik-acik bg-white p-6" aria-label="Ekspertiz raporundan okunan bulgular">
         <h2 className="text-lg font-semibold">Ekspertiz raporundan okunan bulgular</h2>
         <p className="mt-2 text-sm text-metin-ikincil">{sonuc.ekspertizRaporu.aciklama}</p>
@@ -185,6 +187,8 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
         )}
       </section>
 
+      <RoiVePaylasim sonuc={sonuc} ornek={ornek} />
+
       {bilgiKaynaklari && bilgiKaynaklari.length > 0 && (
         <section className="yb-report-card">
           <h2 className="text-lg font-semibold text-metin-birincil">Bu rapordaki bilgiler nereden geliyor?</h2>
@@ -246,5 +250,140 @@ function GetiriKarti({ getiri }: { getiri: Getiri }) {
         {[getiri.kaynak, getiri.gecerlilikTarihi?.split("T")[0].split("-").reverse().join(".")].filter(Boolean).join(" · ")}{getiri.kaynak || getiri.gecerlilikTarihi ? ". " : ""}{getiri.aciklama?.replace("tavsiye alım fiyatına göre", "son teklif fiyatına göre")}
       </p>
     </section>
+  );
+}
+
+type SahipOlma = NonNullable<ValuationResult["sahipOlmaMaliyeti"]>;
+
+function aralikTl(entry?: { min: number; max: number } | null): string | null {
+  if (!entry || !Number.isFinite(entry.min) || !Number.isFinite(entry.max)) return null;
+  const fmt = (n: number) => new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(n);
+  return entry.min === entry.max ? `${fmt(entry.min)} TL` : `${fmt(entry.min)} – ${fmt(entry.max)} TL`;
+}
+
+function SahipOlmaMaliyetiKarti({ maliyet }: { maliyet: SahipOlma }) {
+  const mtvTutar = aralikTl(maliyet.mtv);
+  const yakitTutar = aralikTl(maliyet.yakit);
+  const toplamTutar = aralikTl(maliyet.toplam);
+  const satirlar: { kalem: string; tutar: string; not?: string }[] = [];
+  const kaynaklar: string[] = [];
+  if (maliyet.mtv && mtvTutar) {
+    satirlar.push({ kalem: "MTV (yıllık motorlu taşıtlar vergisi)", tutar: mtvTutar, not: maliyet.mtv.not });
+    const u = guvenliWebAdresi(maliyet.mtv.kaynakUrl);
+    if (u) kaynaklar.push(u);
+  }
+  if (maliyet.yakit && yakitTutar) {
+    const km = new Intl.NumberFormat("tr-TR").format(maliyet.yakit.yillikKm ?? 15000);
+    const tuk = String(maliyet.yakit.tuketim ?? "").replace(".", ",");
+    const fiy = String(maliyet.yakit.birimFiyat ?? "").replace(".", ",");
+    const not = `${km} km × ${tuk} ${maliyet.yakit.birim || ""} × ${fiy} ${maliyet.yakit.fiyatBirim || ""}${maliyet.yakit.fiyatTarihi ? ` (${maliyet.yakit.fiyatTarihi})` : ""}`;
+    satirlar.push({ kalem: "Yıllık yakıt gideri", tutar: yakitTutar, not });
+    const u = guvenliWebAdresi(maliyet.yakit.kaynakUrl);
+    if (u) kaynaklar.push(u);
+  }
+  if (satirlar.length === 0) return null;
+
+  return (
+    <section className="yb-report-card" aria-label="Alırsanız yıllık sabit giderler">
+      <h2 className="text-lg font-semibold text-metin-birincil"><Ikon ad="grafik" />Alırsanız yıllık sabit giderler</h2>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-sm">
+          <tbody>
+            {satirlar.map((s) => (
+              <tr key={s.kalem} className="border-t border-kenarlik-acik">
+                <td className="py-2 pr-2 font-medium text-metin-birincil">
+                  {s.kalem}
+                  {s.not && <span className="block text-xs font-normal text-metin-ikincil">{s.not}</span>}
+                </td>
+                <td className="whitespace-nowrap py-2 pl-2 text-right font-semibold text-metin-birincil">{s.tutar}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {toplamTutar && (
+        <p className="yb-market-position-note mt-3">
+          {maliyet.toplam?.etiket || "Yaklaşık yıllık toplam"}: {toplamTutar}
+        </p>
+      )}
+      <p className="mt-2 text-xs text-metin-ikincil">
+        {[maliyet.mtv?.kaynak && `MTV: ${maliyet.mtv.kaynak}`, maliyet.yakit?.fiyatNotu && `Yakıt: ${maliyet.yakit.fiyatNotu}`].filter(Boolean).join(" · ")}
+      </p>
+      {kaynaklar.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-x-2 text-xs">
+          {kaynaklar.map((u, i) => (
+            <a key={`${u}-${i}`} href={u} target="_blank" rel="noopener noreferrer nofollow" className="text-birincil underline">
+              [Kaynak {i + 1}]
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const KONUM_KISA: Record<string, string> = {
+  altinda: "Piyasanın altında",
+  uyumlu: "Piyasayla uyumlu",
+  ustunde: "Piyasanın üstünde",
+};
+
+/** Modül 8: Rapor ücreti indirimi ROI kutusu (yalnız ekspertiz aktifken) ve kişisel verisiz paylaşım özeti. */
+function RoiVePaylasim({ sonuc, ornek }: { sonuc: ValuationResult; ornek: boolean }) {
+  const { arac, degerleme, ozet, pazarlikPlani: plan, rapor, raporIndirimi } = sonuc;
+  const piyasaDegeri = piyasaDegeriHesapla(degerleme);
+  const sonTeklif = plan?.sonTeklif ?? plan?.hedefFiyat ?? degerleme.tavsiyeFiyat;
+  const fmt = (n?: number | null) => n == null ? "-" : new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(n);
+  const konumKisa = ozet?.piyasaKonumu?.durum ? KONUM_KISA[ozet.piyasaKonumu.durum] : "";
+  const satirlar = [
+    `${arac.yil} ${arac.marka} ${arac.model}${arac.paket ? ` ${arac.paket}` : ""} · ${fmt(arac.km)} km`,
+    `İlan: ${fmt(arac.ilanFiyati)} TL · YerimeBak piyasa değeri: ${fmt(piyasaDegeri)} TL`,
+    ...(konumKisa ? [konumKisa] : []),
+    ...(sonTeklif ? [`Son teklif önerisi: ${fmt(sonTeklif)} TL`] : []),
+    "YerimeBak Araç Değerleme Raporu ile analiz edildi",
+  ];
+  const paylasimMetni = satirlar.join("\n");
+
+  const indirimGoster = !ornek && Boolean(raporIndirimi?.aktif && raporIndirimi.tutarTl > 0 && plan);
+  let kazancStr = "";
+  if (indirimGoster && plan) {
+    const low = Math.max(0, plan.beklenenKazanc?.min ?? (arac.ilanFiyati - (plan.sonTeklif ?? plan.hedefFiyat)));
+    const high = Math.max(0, plan.beklenenKazanc?.max ?? (arac.ilanFiyati - plan.acilisTeklifi));
+    const lo = Math.min(low, high);
+    const hi = Math.max(low, high);
+    kazancStr = lo === hi ? `${fmt(lo)} TL` : `${fmt(lo)} – ${fmt(hi)} TL`;
+  }
+
+  return (
+    <>
+      {indirimGoster && raporIndirimi && (
+        <section className="yb-report-card" aria-label="Rapor ücreti indirimi">
+          <h2 className="text-lg font-semibold text-metin-birincil"><Ikon ad="kalkan" />Rapor ücreti indirimi</h2>
+          <p className="mt-2 text-sm text-metin-birincil">
+            Bu rapor için ödediğiniz <strong>{fmt(raporIndirimi.tutarTl)} TL</strong> karşılığında pazarlık planıyla{" "}
+            <strong>{kazancStr}</strong> tasarruf potansiyeli elde ettiniz. Aracı almaya karar verirseniz bu rapor
+            numarasıyla (<strong>{rapor?.report_no || ""}</strong>) YerimeBak Yerinde Ekspertiz&apos;de{" "}
+            <strong>{fmt(raporIndirimi.tutarTl)} TL</strong> rapor ücretinizi faturanızdan düşüyoruz.
+          </p>
+          <Link href={ekspertizTalepAdresi(arac, rapor?.report_no)} className="mt-3 inline-block rounded-lg bg-birincil px-4 py-2 text-xs font-semibold text-white">
+            Bu raporla yerinde ekspertiz
+          </Link>
+        </section>
+      )}
+      <section className="yb-report-card" aria-label="Paylaşım özeti">
+        <h2 className="text-lg font-semibold text-metin-birincil"><Ikon ad="mesaj" />Paylaşım özeti</h2>
+        <pre className="mt-3 whitespace-pre-wrap rounded-lg bg-arkaplan-acik p-4 font-sans text-sm text-metin-birincil">{paylasimMetni}</pre>
+        <div className="mt-3">
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(paylasimMetni)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="yb-report-share inline-block rounded-lg px-3 py-1.5 text-xs font-semibold"
+          >
+            WhatsApp&apos;ta paylaş
+          </a>
+        </div>
+      </section>
+    </>
   );
 }

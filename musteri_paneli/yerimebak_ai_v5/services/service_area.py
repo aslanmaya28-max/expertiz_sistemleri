@@ -103,6 +103,12 @@ def bolge_durumu(user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     }
 
 
+def degerleme_indirimi_aktif(user: Optional[Dict[str, Any]] = None) -> bool:
+    """Ekspertiz bölümü aktifse (en az bir ilde talep açılabiliyorsa) değerleme raporu indirimi de aktiftir."""
+    durum = bolge_durumu(user)
+    return any(c.get("talep_acabilir") for c in durum.get("cities") or [])
+
+
 def talep_il_kontrolu(user: Dict[str, Any], city: Any) -> Optional[Dict[str, Any]]:
     """Talep açılabilir mi? Hata sözlüğü ya da None."""
     il = il_adi(city)

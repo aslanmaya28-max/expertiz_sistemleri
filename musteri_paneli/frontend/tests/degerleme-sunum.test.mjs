@@ -217,6 +217,9 @@ test('üst sınır hiçbir yerde gösterilmez; son teklif ve beklenen kazanç es
   assert.ok(!html.includes('Potansiyel kazanç'));
   assert.ok(!html.includes('Hedef fiyat'));
   assert.ok(html.includes('Araç alırken kazanılır.'));
+  assert.ok(html.includes('Pazarlığı başlatacağınız ilk rakam'));
+  assert.ok(html.includes('Masadan kalkma sınırınız — bu rakamın üzerine çıkmayın'));
+  assert.ok(html.includes('Satın almadan önce satıcı beyanlarını aracın başında doğrulatın'));
   assert.ok(html.includes('Beklenen kazanç: 450.000 – 495.000 TL'));
   assert.ok(html.includes('Son teklifin altında kaldığınız her tutar doğrudan kazancınızı artırır.'));
   assert.ok(html.includes('Beyana göre araçta boya/değişen bulunmadığı için değer kaybı 0 TL olarak hesaplanmıştır.'));
@@ -289,7 +292,7 @@ test('geri bildirim: tekil risk başlığı, 1 yıl ön izleme, alım avantajı 
   ornek.getiri.aciklama = 'getiri, tavsiye alım fiyatına göre beklenen değer artışıdır.';
   const html = render(DegerlemeSonucu, ornek);
   assert.ok(html.includes('En önemli risk<') && !html.includes('En önemli riskler'));
-  assert.ok(html.includes('1 yıl sonra tahmini piyasa değeri'));
+  assert.ok(html.includes('Bu aracı son teklif fiyatınızdan alırsanız 1 yıl sonraki tahmini piyasa değeri'));
   assert.ok(html.includes('Piyasa altı alım avantajı') && !html.includes('Uygun alım'));
   assert.ok(html.includes('son teklif fiyatına göre') && !html.includes('tavsiye alım fiyatına göre'));
   const tablo = (h) => h.slice(h.indexOf('yb-comparable-table'), h.indexOf('</table>', h.indexOf('yb-comparable-table')));
@@ -297,4 +300,26 @@ test('geri bildirim: tekil risk başlığı, 1 yıl ön izleme, alım avantajı 
   const dolu = { ...ornek, piyasa: { ...ornek.piyasa, kaynaklar: ornek.piyasa.kaynaklar.map((k, i) => (i ? k : { ...k, paket: 'Premium' })) } };
   const html2 = render(DegerlemeSonucu, dolu);
   assert.ok(tablo(html2).includes('>Paket<') && !tablo(html2).includes('>Vites<'));
+});
+
+test('ROI kutusu yalnız aktifken görünür; paylaşım özeti kişisel veri ve doğrulama kodu içermez', () => {
+  const kapali = render(DegerlemeSonucu, designed);
+  assert.ok(!kapali.includes('Rapor ücreti indirimi'));
+  assert.ok(kapali.includes('Paylaşım özeti'));
+  const share = section(kapali, 'Paylaşım özeti');
+  assert.ok(share.includes('2021 Hyundai Tucson 1.6 CRDi · 66.000 km'));
+  assert.ok(share.includes('Son teklif önerisi: 1.750.000 TL'));
+  assert.ok(share.includes('YerimeBak Araç Değerleme Raporu ile analiz edildi'));
+  assert.ok(share.includes('https://wa.me/?text='));
+  assert.ok(!share.includes('KOD42') && !share.includes('/dogrula/'));
+
+  const acik = render(DegerlemeSonucu, { ...designed, raporIndirimi: { aktif: true, tutarTl: 100 } });
+  assert.ok(acik.includes('Rapor ücreti indirimi'));
+  assert.ok(acik.includes('Bu rapor için ödediğiniz'));
+  assert.ok(acik.includes('reportNo=YD+2026-000042'));
+
+  const ornek = renderToStaticMarkup(React.createElement(DegerlemeSonucu, {
+    sonuc: { ...designed, raporIndirimi: { aktif: true, tutarTl: 100 } }, ornek: true,
+  }));
+  assert.ok(!ornek.includes('Rapor ücreti indirimi'));
 });

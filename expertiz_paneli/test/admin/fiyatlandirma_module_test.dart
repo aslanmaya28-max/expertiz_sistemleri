@@ -87,6 +87,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(bodies['PUT /api/v1/expertiz/admin/pricing/settings']!['vehicle_inflation_monthly_pct'], 2.5);
 
+    // Yakıt fiyatları
+    await tester.enterText(find.byKey(const Key('fuelBenzinField')), '45,5');
+    await tester.tap(find.byKey(const Key('saveFuelPricesButton')));
+    await tester.pumpAndSettle();
+    expect(bodies['PUT /api/v1/expertiz/admin/pricing/settings']!['fuel_prices']['benzin'], 45.5);
+
     // Paket ekle
     await tester.tap(find.text('Paket ekle'));
     await tester.pumpAndSettle();

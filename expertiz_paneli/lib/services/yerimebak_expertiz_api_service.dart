@@ -212,12 +212,16 @@ class YerimebakExpertizApiService {
     double? inflationMonthlyPct,
     String? inflationNote,
     String? inflationEffectiveDate,
+    Map<String, dynamic>? fuelPrices,
   }) {
     return _put('/expertiz/admin/pricing/settings', body: {
       if (serviceFeeTl != null) 'service_fee_tl': serviceFeeTl,
-      if (inflationMonthlyPct != null) 'vehicle_inflation_monthly_pct': inflationMonthlyPct,
+      if (inflationMonthlyPct != null)
+        'vehicle_inflation_monthly_pct': inflationMonthlyPct,
       if (inflationNote != null) 'inflation_note': inflationNote,
-      if (inflationEffectiveDate != null) 'inflation_effective_date': inflationEffectiveDate,
+      if (inflationEffectiveDate != null)
+        'inflation_effective_date': inflationEffectiveDate,
+      if (fuelPrices != null) 'fuel_prices': fuelPrices,
     });
   }
 

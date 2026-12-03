@@ -383,6 +383,7 @@ export interface CreateExpertizRequestPayload {
   city?: string;
   district?: string;
   note?: string;
+  valuation_report_no?: string;
   vehicle?: VehicleInput;
 }
 
@@ -390,6 +391,7 @@ export interface ExpertizTotals {
   service_fee_tl: number;
   package_price_tl: number;
   vat_tl: number;
+  valuation_discount_tl?: number;
   total_tl: number;
 }
 
@@ -582,6 +584,14 @@ export interface KullaniciSikayeti {
   uzmanDegerlendirmesi?: UzmanDegerlendirmesi | null;
 }
 
+export interface SahipOlmaMaliyeti {
+  mtv?: { min: number; max: number; yasGrubu?: string; not?: string; kaynak?: string; kaynakUrl?: string; gecerlilikTarihi?: string } | null;
+  yakit?: { min: number; max: number; tuketim?: number; birim?: string; birimFiyat?: number; fiyatBirim?: string; yillikKm?: number; fiyatTarihi?: string | null; fiyatNotu?: string; kaynakUrl?: string } | null;
+  toplam?: { min: number; max: number; etiket?: string; eksikKalemVar?: boolean } | null;
+  mtvTarih?: string | null;
+  yakitTarih?: string | null;
+}
+
 export interface ValuationResult {
   ekspertizRaporu?: { firmaAdi: string | null; raporTarihi: string | null; aciklama: string; bulgular: InspectionFinding[] };
   tekrar?: boolean;
@@ -634,6 +644,7 @@ export interface ValuationResult {
   };
   ozet?: {
     piyasaKonumu: { durum: "altinda" | "uyumlu" | "ustunde"; metin: string };
+    kararOzeti?: string;
     adilFiyat: { min?: number; max?: number };
     riskler: string[];
     pazarlikGerekceleri: string[];
@@ -645,6 +656,9 @@ export interface ValuationResult {
   modelRiskleri?: { riskler: ModelRiski[]; bulunamadi: boolean; mesaj?: string | null; gorunumSurumu?: number };
   kullaniciSikayetleri?: KullaniciSikayeti[];
   bakim?: { baslik: string; aciklama: string; kontrol?: string }[];
+  ilkBakis?: string[];
+  sahipOlmaMaliyeti?: SahipOlmaMaliyeti | null;
+  raporIndirimi?: { aktif: boolean; tutarTl: number } | null;
   saticiSorulari?: string[];
   getiri: null | {
     aylikEnflasyonYuzde: number;
@@ -664,8 +678,9 @@ export function getExpertizPackages(options?: RequestInit): Promise<ExpertizPack
   return fetchAPI<ExpertizPackagesResponse>("/expertiz/packages", options);
 }
 
-export function getExpertizQuote(firmId: string, packageId: string): Promise<{ success: boolean; totals: ExpertizTotals }> {
-  return fetchAPI(`/expertiz/quote?firm_id=${encodeURIComponent(firmId)}&package_id=${encodeURIComponent(packageId)}`);
+export function getExpertizQuote(firmId: string, packageId: string, valuationReportNo?: string): Promise<{ success: boolean; totals: ExpertizTotals }> {
+  const qs = `firm_id=${encodeURIComponent(firmId)}&package_id=${encodeURIComponent(packageId)}${valuationReportNo ? `&valuation_report_no=${encodeURIComponent(valuationReportNo)}` : ""}`;
+  return fetchAPI(`/expertiz/quote?${qs}`);
 }
 
 export function getExpertizServiceArea(options?: RequestInit): Promise<ExpertizServiceArea> {

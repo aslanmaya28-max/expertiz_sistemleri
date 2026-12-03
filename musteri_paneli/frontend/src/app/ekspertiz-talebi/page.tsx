@@ -45,9 +45,10 @@ interface Arac {
   city: string;
   district: string;
   note: string;
+  reportNo: string;
 }
 
-const BOS_ARAC: Arac = { link: "", brand: "", model: "", package: "", declaredPainted: "", declaredChanged: "", declaredTramer: "", year: "", km: "", price: "", fuel: "", gear: "", plate: "", city: "", district: "", note: "" };
+const BOS_ARAC: Arac = { link: "", brand: "", model: "", package: "", declaredPainted: "", declaredChanged: "", declaredTramer: "", year: "", km: "", price: "", fuel: "", gear: "", plate: "", city: "", district: "", note: "", reportNo: "" };
 
 function EkspertizTalebiIcerigi() {
   const params = useSearchParams();
@@ -186,6 +187,7 @@ function EkspertizTalebiIcerigi() {
           city: arac.city,
           district: arac.district.trim(),
           note: arac.note,
+          valuation_report_no: arac.reportNo.trim() || undefined,
           vehicle: {
             brand: arac.brand || undefined,
             model: arac.model || undefined,
@@ -415,6 +417,10 @@ function EkspertizTalebiIcerigi() {
                     {arac.brand || arac.model ? `${arac.brand} ${arac.model} ${arac.year}`.trim() : arac.link} • {arac.city} / {arac.district}
                   </p>
                   <div className="mt-4 rounded-lg bg-arkaplan-acik p-4 text-sm space-y-2"><p><strong>Randevu:</strong> {randevuMetni(appointment.appointment_at)}</p><p>{appointment.address}</p><p>Satıcı: {appointment.seller_name || "Ad belirtilmedi"} · {appointment.seller_phone}</p></div>
+                  <div className="mt-4">
+                    <label className="block text-sm font-medium text-metin-birincil" htmlFor="valuation-report-no">Değerleme rapor numarası (isteğe bağlı — rapor ücreti indirimi)</label>
+                    <input id="valuation-report-no" type="text" placeholder="Örn. YD 2026-000003" value={arac.reportNo} onChange={(e) => setArac((a) => ({ ...a, reportNo: e.target.value }))} className="mt-1 w-full rounded-lg border border-kenarlik-acik px-3 py-2 text-sm" />
+                  </div>
                   <label className="mt-4 flex items-start gap-3 text-sm"><input type="checkbox" checked={appointment.not_found_accepted} onChange={(e) => setAppointment((a) => ({ ...a, not_found_accepted: e.target.checked }))} className="mt-1 shrink-0" /><span>{BULUNAMAMA_ONAYI}</span></label>
                   {fieldErrors.not_found_accepted && <p role="alert" className="mt-1 text-sm text-tehlike">{fieldErrors.not_found_accepted}</p>}
                   <label className="mt-4 flex items-start gap-3 text-sm"><input type="checkbox" checked={contractAccepted} onChange={(e) => setContractAccepted(e.target.checked)} className="mt-1 shrink-0" /><span><Link href="/mesafeli-satis" target="_blank" className="underline">Mesafeli satış sözleşmesini</Link> okudum ve kabul ediyorum.</span></label>

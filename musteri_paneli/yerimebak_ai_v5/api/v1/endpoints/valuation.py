@@ -141,6 +141,16 @@ async def analyze(payload: ValuationRequest, user: Dict[str, Any] = Depends(get_
     return _raise_if_error(await loop.run_in_executor(None, valuation_service.analyze, user, payload.model_dump(mode='json')))
 
 
+@router.get("/discount-status")
+def discount_status(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    """Ekspertizle birlikte aktif olan değerleme raporu indiriminin çalışma anı durumu."""
+    from yerimebak_ai_v5.services import valuation_discount
+    info = valuation_discount.pdf_indirim_bilgisi(user)
+    if not info:
+        return {"aktif": False, "tutarTl": 0}
+    return {"aktif": True, "tutarTl": info["tutar_tl"]}
+
+
 @router.get('/reports')
 def reports(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
             user: Dict[str, Any] = Depends(get_current_user)):
@@ -166,9 +176,11 @@ def report_pdf(report_id: str, user: Dict[str, Any] = Depends(get_current_user))
     from fastapi.responses import Response
     from yerimebak_ai_v5.services.valuation_reports import get_report
     from yerimebak_ai_v5.services.valuation_report_pdf import build_pdf
+    from yerimebak_ai_v5.services import valuation_discount
     snapshot = _raise_if_error(get_report(user['id'], report_id))
     if snapshot.get('ozet_kayit'):
         raise HTTPException(409, 'Bu özet kaydın tam raporu bulunmuyor')
-    return Response(build_pdf(snapshot), media_type='application/pdf',
+    indirim = valuation_discount.pdf_indirim_bilgisi(user)
+    return Response(build_pdf(snapshot, indirim=indirim), media_type='application/pdf',
                     headers={'Content-Disposition': f'attachment; filename="degerleme-{snapshot["rapor"]["id"]}.pdf"',
                              'Cache-Control': 'private, no-store'})
