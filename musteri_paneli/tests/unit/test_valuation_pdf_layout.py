@@ -39,20 +39,21 @@ def tucson_report(risk_count=0):
     }
 
 
-def test_cover_has_logo_and_three_large_price_cards_without_decision():
+def test_cover_has_logo_and_two_large_price_cards_without_decision():
     report = tucson_report()
     unchanged = deepcopy(report)
     with pdfplumber.open(io.BytesIO(build_pdf(report))) as document:
         first = document.pages[0]
         assert first.images, 'Marka logosu ilk sayfada olmalı'
-        assert len(first.rects) >= 3, 'Üç fiyat kartı olmalı'
+        assert len(first.rects) >= 2, 'İki fiyat kartı olmalı'
         text = first.extract_text()
         for value in ('Araç değerleme raporu', 'Hyundai Tucson 2021', '1.6 CRDI Elite Plus',
-                      'Adil fiyat aralığı', 'Tavsiye alım fiyatı', 'İlan fiyatı'):
+                      'İlan fiyatı', 'YerimeBak piyasa değeri'):
             assert value in text
+        assert 'Adil fiyat aralığı' not in text
         words = first.extract_words(extra_attrs=['size'])
         prices = [next(word for word in words if word['text'] == price and word['size'] >= 12)
-                  for price in ('1.815.000', '1.935.000', '2.200.000')]
+                  for price in ('2.200.000', '2.035.190')]
         assert max(word['top'] for word in prices)-min(word['top'] for word in prices) < 18
     assert report == unchanged
 
@@ -92,7 +93,9 @@ def test_complaints_optional_empty_and_populated(complaints):
     report = tucson_report()
     if complaints is not None:
         report['kullaniciSikayetleri'] = complaints
-    text = pdf_text(report)
+    with pdfplumber.open(io.BytesIO(build_pdf(report))) as document:
+        text = '\n'.join(page.extract_text() for page in document.pages)
+        uris = [link.get('uri') for page in document.pages for link in page.hyperlinks]
     title = 'Kullanıcıların en sık şikâyet ettiği konular'
     assert (title in text) == (complaints is not None)
     if complaints is not None:
@@ -100,7 +103,9 @@ def test_complaints_optional_empty_and_populated(complaints):
         if complaints:
             assert 'Vites geçişi' in text and 'Kullanıcılar sarsıntı bildiriyor.' in text
             assert '2 farklı kaynakta geçiyor' in text
-            assert 'https://forum-a.example/tucson' in text
+            assert '[Kaynak 1]' in text and '[Kaynak 2]' in text
+            assert 'https://forum-a.example/tucson' not in text
+            assert 'https://forum-a.example/tucson' in uris
         else:
             assert 'Birden fazla kaynakta tekrarlanan kullanıcı şikâyeti bulunamadı.' in text
 
@@ -114,7 +119,7 @@ def test_normal_and_long_report_keep_all_text_inside_page_and_footer(risk_count)
         combined = ' '.join('\n'.join(page.extract_text() or '' for page in document.pages).split())
         assert 'Satıcıya gönderilecek mesaj' in combined and 'Pazarlık planı' in combined  # ayrı bölüm (09.11.2026)
         assert 'Şasi ve bakım belgelerini paylaşır mısınız?' in combined
-        assert 'Açılış teklifi:' in combined and '1.875.000 TL' in combined
+        assert 'Açılış teklifi' in combined and '1.875.000 TL' in combined
         if risk_count:
             assert 'Şanzıman kontrolü 24' in combined
         for page in document.pages:

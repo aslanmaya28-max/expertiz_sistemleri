@@ -43,7 +43,7 @@ def test_sample_has_diagonal_watermark_on_every_page_and_no_identity_or_seal(mon
     def forbidden_seal(*args, **kwargs):
         pytest.fail('Örnekte mühür oluşturulmamalı')
 
-    monkeypatch.setattr(renderer, 'seal_png', forbidden_seal)
+    monkeypatch.setattr(renderer, 'draw_vector_seal', forbidden_seal)
     content = renderer.build_pdf(report, ornek=True)
     with pdfplumber.open(io.BytesIO(content)) as document:
         assert len(document.pages) > 1
@@ -64,13 +64,13 @@ def test_default_and_explicit_live_mode_keep_identity_and_seal(monkeypatch):
     report = source_report()
     report['rapor'].update(verification_code='YD-LIVE-1234', report_no='CANLI-1234')
     calls = []
-    original = renderer.seal_png
+    original = renderer.draw_vector_seal
 
     def seal(*args):
         calls.append(args)
         return original(*args)
 
-    monkeypatch.setattr(renderer, 'seal_png', seal)
+    monkeypatch.setattr(renderer, 'draw_vector_seal', seal)
     default = texts(renderer.build_pdf(report))
     explicit = texts(renderer.build_pdf(report, ornek=False))
     assert default == explicit

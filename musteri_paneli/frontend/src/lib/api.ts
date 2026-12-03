@@ -534,17 +534,24 @@ export interface PazarlikPlani {
   durum?: string;
   acilisTeklifi: number;
   hedefFiyat: number;
+  sonTeklif?: number;
   ustSinir: number;
   potansiyelKazanc: number;
+  beklenenKazanc?: { min: number; max: number };
   adimlar: string[];
   gerekceler: string[];
-  kanitIlanlar: { site?: string | null; url?: string | null; fiyat?: number | null; km?: number | null; yil?: number | null }[];
+  kanitIlanlar: { site?: string | null; url?: string | null; fiyat?: number | null; km?: number | null; yil?: number | null; paket?: string | null; vites?: string | null }[];
   saticiMesaji: string;
   uyari?: string | null;
 }
 
 export type SorunKategorisi = "motor" | "sanziman" | "kaporta" | "alt_takim" | "elektronik" | "diger" | "mekanik_motor" | "trim_kasa";
 export type SorunOnemi = "yuksek" | "orta" | "dusuk";
+
+export interface UzmanDegerlendirmesi {
+  etiket: "normal" | "kontrol" | "onemli";
+  metin: string;
+}
 
 export interface ModelRiski {
   kanitSeviyesi?: string;
@@ -562,6 +569,7 @@ export interface ModelRiski {
   guven: "yuksek" | "orta" | "dusuk" | string;
   kategori?: SorunKategorisi;
   onem?: SorunOnemi;
+  uzmanDegerlendirmesi?: UzmanDegerlendirmesi | null;
 }
 
 export interface KullaniciSikayeti {
@@ -571,6 +579,7 @@ export interface KullaniciSikayeti {
   kaynaklar: string[];
   kategori?: SorunKategorisi;
   onem?: SorunOnemi;
+  uzmanDegerlendirmesi?: UzmanDegerlendirmesi | null;
 }
 
 export interface ValuationResult {
@@ -591,7 +600,7 @@ export interface ValuationResult {
     ortalama: number; medyan: number; min: number; max: number; emsalSayisi: number;
     hasarsizEmsalSayisi?: number; guvenSkoru: number; guncelGun?: number;
     kaynak: "web_listings" | "listings";
-    kaynaklar: { site?: string | null; url?: string | null; fiyat?: number | null; duzeltilmisFiyat?: number | null; km?: number | null; yil?: number | null }[];
+    kaynaklar: { site?: string | null; url?: string | null; fiyat?: number | null; duzeltilmisFiyat?: number | null; km?: number | null; yil?: number | null; paket?: string | null; vites?: string | null }[];
     /** İlan fiyatlarının bu araca (yıl/km) göre düzeltilmesi; eski raporlarda yok */
     /** Admin'in piyasa takibinden kullanılan ilan sayısı */
     takipIlanSayisi?: number;
@@ -603,6 +612,7 @@ export interface ValuationResult {
   };
   degerleme: {
     temizPiyasaDegeri: number;
+    piyasaDegeri?: number;
     toplamDegerKaybiYuzde: number;
     toplamDegerKaybiTutar: number;
     kalemler: ValuationLossItem[];

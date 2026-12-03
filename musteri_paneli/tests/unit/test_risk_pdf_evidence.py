@@ -18,9 +18,12 @@ def test_pdf_new_categories_evidence_cost_km_and_complaints_no_price():
         'kaynakSayisi': 2, 'tahminiMaliyet': {'min': 9999, 'max': 9999}}]
     with pdfplumber.open(io.BytesIO(build_pdf(report))) as document:
         text = '\n'.join(page.extract_text() or '' for page in document.pages)
+        uris = [link.get('uri') for page in document.pages for link in page.hyperlinks]
     for expected in ('Bu araçta dikkat edilecekler', 'Şanzıman', 'Kaporta', 'Elektronik',
                      'Çok kaynaklı', 'Kullanıcı deneyimi', '25.000–30.000 TL', 'Genelde 80.000–100.000 km',
-                     'Bu kilometrede dikkat', 'https://servis.test/fiyat', 'Erişim: 2026-11-05',
+                     'Bu kilometrede dikkat', '[Kaynak 1]', 'Erişim: 2026-11-05',
                      'kaynakta belirtilmemiş'):
         assert expected in text
+    assert 'https://servis.test/fiyat' not in text
+    assert 'https://servis.test/fiyat' in uris
     assert '9.999' not in text

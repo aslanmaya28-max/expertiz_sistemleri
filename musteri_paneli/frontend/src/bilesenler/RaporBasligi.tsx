@@ -31,7 +31,7 @@ export default function RaporBasligi({ sonuc, ornek }: { sonuc: ValuationResult;
         </div>
         {ozet && <div className="yb-market-position" data-position={ozet.piyasaKonumu.durum || "belirsiz"}>
           <span className="yb-position-symbol"><Ikon ad={(status?.icon || "grafik") as IkonAdi} /></span>
-          <div><p>Piyasaya göre fiyatı</p>{status && <h3>{status.label}</h3>}<p>{ozet.piyasaKonumu.metin}</p>
+          <div><p>Piyasaya göre fiyatı</p>{status && <h3>{status.label}</h3>}
             {[3, 4].includes(piyasa.emsalSayisi) && <small>Fiyatlar yön göstericidir.</small>}
           </div>
         </div>}

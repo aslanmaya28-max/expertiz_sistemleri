@@ -208,11 +208,53 @@ test('rapor başlığında kimlik, araç ve piyasa konumu var; karar verisi yok'
   for (const hidden of ['EK DOĞRULAMA', 'YALNIZ ADMIN', 'Veri güveni', 'ALMA']) assert.ok(!html.includes(hidden));
 });
 
-test('tavsiye alım hedefi tek tutardır; üst sınır ayrı alanda kalır', () => {
+test('üst sınır hiçbir yerde gösterilmez; son teklif ve beklenen kazanç eski kayıtta da hesaplanır', () => {
   const html = render(DegerlemeSonucu, designed);
   assert.match(html, /data-price="target"[^>]*>1\.750\.000 ₺</);
-  assert.match(html, /data-price="ceiling"[^>]*>1\.785\.000 ₺</);
-  assert.ok(!html.includes('1.750.000 ₺ – 1.785.000 ₺'));
+  assert.match(html, /data-price="final-offer"[^>]*>1\.750\.000 ₺</);
+  assert.ok(!html.includes('1.785.000'));
+  assert.ok(!html.includes('Üst sınır'));
+  assert.ok(!html.includes('Potansiyel kazanç'));
+  assert.ok(!html.includes('Hedef fiyat'));
+  assert.ok(html.includes('Araç alırken kazanılır.'));
+  assert.ok(html.includes('Beklenen kazanç: 450.000 – 495.000 TL'));
+  assert.ok(html.includes('Son teklifin altında kaldığınız her tutar doğrudan kazancınızı artırır.'));
+  assert.ok(html.includes('Beyana göre araçta boya/değişen bulunmadığı için değer kaybı 0 TL olarak hesaplanmıştır.'));
+  // CTA En önemli riskler altında, Pazarlık planından önce; rapor sonunda tekrar yok
+  assert.ok(html.indexOf('En önemli riskler') < html.indexOf('Bu aracı YerimeBak ile yerinde inceletin'));
+  assert.ok(html.indexOf('Bu aracı YerimeBak ile yerinde inceletin') < html.indexOf('Pazarlık planı'));
+  assert.equal(html.split('Bu aracı YerimeBak ile yerinde inceletin').length - 1, 2); // aria-label + h2
+});
+
+test('uzman değerlendirmesi rozetle görünür ve o maddede eski uzman satırı gizlenir', () => {
+  const sonuc = {
+    ...designed,
+    piyasa: {
+      ...designed.piyasa,
+      kaynaklar: [
+        { site: 'arabam.com', yil: 2025, km: 12000, paket: '1.0 TSI Premium', vites: 'Otomatik', fiyat: 1800000, url: 'https://www.arabam.com/ilan/1' },
+        { site: 'otoshops', yil: 2025, km: 15000, fiyat: 1820000, url: null },
+      ],
+    },
+    modelRiskleri: {
+      gorunumSurumu: 2,
+      riskler: [
+        risk('3 silindir titreşimi', {
+          kategori: 'motor',
+          onem: 'yuksek',
+          kaynaklar: ['https://teknik.example/1'],
+          uzmanDegerlendirmesi: { etiket: 'normal', metin: '3 silindirli motorların tamamında görülen doğal yapıdır, arıza değildir.' },
+        }),
+      ],
+    },
+  };
+  const html = render(DegerlemeSonucu, sonuc);
+  assert.ok(html.includes('Normal karakteristik'));
+  assert.ok(html.includes('3 silindirli motorların tamamında görülen doğal yapıdır, arıza değildir.'));
+  assert.ok(!html.includes(expertText));
+  assert.ok(html.includes('[Kaynak 1]'));
+  assert.ok(html.includes('[İlanı gör]'));
+  assert.ok(html.includes('1.0 TSI Premium'));
 });
 
 test('örnek rapor kimliği görünür ama gerçek doğrulama bağlantısı sunulmaz', () => {

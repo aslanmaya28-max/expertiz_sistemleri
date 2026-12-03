@@ -1,21 +1,19 @@
 """Arşivdeki anlık görüntüden Türkçe araç değerleme PDF'i (ilan/beyan + internet ilanları)."""
-import io
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 
-from yerimebak_ai_v5.services.stamp_service import font_paths, seal_png
+from yerimebak_ai_v5.services.stamp_service import font_paths
 from yerimebak_ai_v5.services.vehicle_risk import GENEL_BAKIM_KONTROLU
 
 DISCLAIMER = 'Bu rapor ilan/müşteri beyanına ve internetteki ilanlara dayanır; uzman incelemesi değildir.'
 
 
 TITLE = 'Araç değerleme raporu'
-SEAL_TITLE = 'YERİMEBAK DEĞERLEME'
-# Sitedeki rapor ve uygulamayla aynı yeşil/nane palet (032, 08.11.2026). Eski mavi palet kaldırıldı.
+# Sitedeki rapor ve uygulamayla aynı yeşil/nane palet (032, 08.11.2026).
 BRAND = (0, 107, 88)        # başlık ve vurgu metni (--yb-green-text)
 BAND = (0, 87, 76)          # koyu yeşil bant ve kartlar (--yb-brand-band)
 MINT = (92, 235, 198)       # koyu zeminde vurgu (--yb-mint)
@@ -25,16 +23,25 @@ LIGHT = (214, 245, 235)     # nane yüzey (--yb-mint-surface)
 RULE = (220, 226, 219)
 PEACH = (255, 237, 226)     # şeftali yüzey (--yb-peach-surface)
 ORANGE = (180, 70, 27)      # turuncu metin (--yb-orange-text)
+ALERT_BG = (253, 232, 232)  # kırmızı rozet yüzeyi
+ALERT_TEXT = (163, 42, 42)  # kırmızı rozet metni
 WHITE = (255, 255, 255)
+
 ISSUE_GROUPS = (('motor', 'Motor'), ('sanziman', 'Şanzıman'), ('kaporta', 'Kaporta'),
                 ('alt_takim', 'Alt takım'), ('elektronik', 'Elektronik'), ('diger', 'Diğer'))
 LEGACY_ISSUE_GROUPS = (('mekanik_motor', 'Mekanik ve motor'),
-                ('elektronik', 'Elektronik ve sensör'),
-                ('trim_kasa', 'Trim, şasi ve kasa'))
-ISSUE_IMPORTANCE = {'yuksek': ('Yüksek masraf', (163, 42, 42)),
+                       ('elektronik', 'Elektronik ve sensör'),
+                       ('trim_kasa', 'Trim, şasi ve kasa'))
+ISSUE_IMPORTANCE = {'yuksek': ('Yüksek masraf', ALERT_TEXT),
                     'orta': ('Orta', (164, 91, 17)),
                     'dusuk': ('Küçük / konfor', MUTED)}
+EXPERT_ASSESSMENT = {
+    'normal': ('Normal karakteristik', BRAND, LIGHT),
+    'kontrol': ('Kontrol edilmeli', ORANGE, PEACH),
+    'onemli': ('Önemli', ALERT_TEXT, ALERT_BG),
+}
 EXPERT_LINE = 'YerimeBak uzmanı bunu yerinde kontrol eder.'
+ZERO_LOSS_TEXT = 'Beyana göre araçta boya/değişen bulunmadığı için değer kaybı 0 TL olarak hesaplanmıştır.'
 
 
 def _money(value):
@@ -49,6 +56,107 @@ def _num(value):
 def _pct(value, digits=1):
     """1.84 -> '%1,8' (Türkçe ondalık virgül)."""
     return ('%' + f'{value:.{digits}f}'.replace('.', ',')) if isinstance(value, (float, int)) else '—'
+
+
+def _market_value(valuation):
+    """YerimeBak piyasa değeri; eski kayıtlarda temizPiyasaDegeri - toplamDegerKaybiTutar."""
+    value = valuation.get('piyasaDegeri')
+    if isinstance(value, (int, float)):
+        return value
+    clean = valuation.get('temizPiyasaDegeri')
+    if isinstance(clean, (int, float)):
+        loss = valuation.get('toplamDegerKaybiTutar')
+        return clean - (loss if isinstance(loss, (int, float)) else 0)
+    ai = valuation.get('aiDegeri')
+    return ai if isinstance(ai, (int, float)) else None
+
+
+def _final_offer(plan):
+    """Son teklif fiyatı; eski kayıtlarda hedefFiyat."""
+    value = plan.get('sonTeklif')
+    return value if isinstance(value, (int, float)) else plan.get('hedefFiyat')
+
+
+def _expected_gain(plan, listed_price):
+    """Beklenen kazanç aralığı {min, max}; eski kayıtlarda ilan - sonTeklif .. ilan - acilisTeklifi."""
+    gain = plan.get('beklenenKazanc')
+    if isinstance(gain, dict) and isinstance(gain.get('min'), (int, float)) and isinstance(gain.get('max'), (int, float)):
+        low, high = max(0, gain['min']), max(0, gain['max'])
+        return (low, high) if low <= high else (high, low)
+    opening = plan.get('acilisTeklifi')
+    final = _final_offer(plan)
+    if isinstance(listed_price, (int, float)) and isinstance(opening, (int, float)) and isinstance(final, (int, float)):
+        low = max(0, listed_price - final)
+        high = max(0, listed_price - opening)
+        return (low, high) if low <= high else (high, low)
+    return None
+
+
+def _gain_text(gain):
+    low, high = gain
+    if low == high:
+        return _money(low)
+    return f'{_num(low)} – {_num(high)} TL'
+
+
+def _is_web_url(value):
+    return isinstance(value, str) and value.strip().startswith(('https://', 'http://'))
+
+
+def draw_vector_seal(pdf, x, y, diameter, report_no, date_str, verification_code):
+    """Vektörel mühür: halkalar + seçilebilir gerçek font metni (PNG/OCR yok)."""
+    r = diameter / 2
+    cx, cy = x + r, y + r
+    clean = lambda v: ''.join(c for c in str(v if v is not None else '—') if c in '\n\t' or ord(c) >= 32)
+    # Dış kalın halka ve iç ince halkalar
+    pdf.set_draw_color(*BAND)
+    pdf.set_line_width(1.1)
+    pdf.circle(cx, cy, r, style='D')
+    pdf.set_line_width(0.35)
+    pdf.circle(cx, cy, r - 1.8, style='D')
+    pdf.set_line_width(0.55)
+    pdf.circle(cx, cy, r - 8.5, style='D')
+    pdf.set_line_width(0.2)
+    # Yan süs noktaları
+    pdf.set_fill_color(*BAND)
+    for sx in (cx - r + 5.1, cx + r - 5.1):
+        pdf.circle(sx, cy, 1.0, style='F')
+    # Üst bant: YERİMEBAK (halkalar arasında temiz, çizgiye değmez)
+    inner_w = diameter - 10
+    pdf.set_font('Report', 'B', size=7.2)
+    pdf.set_text_color(*BAND)
+    pdf.set_xy(cx - inner_w / 2, cy - r + 3.4)
+    pdf.cell(inner_w, 3.6, 'YERİMEBAK', align='C')
+    # İç daire üstü: DEĞERLEME + küçük amblem
+    pdf.set_font('Report', 'B', size=5.5)
+    pdf.set_text_color(*BRAND)
+    pdf.set_xy(cx - inner_w / 2, cy - r + 10.2)
+    pdf.cell(inner_w, 3.0, 'DEĞERLEME', align='C')
+    logo_path = Path(__file__).resolve().parents[1]/'assets'/'yerimebak_mark.png'
+    if logo_path.is_file():
+        pdf.image(str(logo_path), x=cx - 3.6, y=cy - 13.0, w=7.2, h=7.2)
+    pdf.set_draw_color(*MINT)
+    pdf.set_line_width(0.35)
+    pdf.line(cx - 13, cy - 4.4, cx + 13, cy - 4.4)
+    pdf.set_line_width(0.2)
+    # Orta bölüm: rapor no, tarih, doğrulama kodu
+    pdf.set_font('Report', 'B', size=7.2)
+    pdf.set_text_color(*INK)
+    pdf.set_xy(cx - inner_w / 2, cy - 3.0)
+    pdf.cell(inner_w, 3.8, clean(report_no), align='C')
+    pdf.set_font('Report', 'B', size=7.2)
+    pdf.set_text_color(*BAND)
+    pdf.set_xy(cx - inner_w / 2, cy + 1.2)
+    pdf.cell(inner_w, 3.8, clean(date_str), align='C')
+    pdf.set_font('Report', '', size=6.2)
+    pdf.set_text_color(*MUTED)
+    pdf.set_xy(cx - inner_w / 2, cy + 5.4)
+    pdf.cell(inner_w, 3.4, clean(verification_code), align='C')
+    # Alt bant: DİJİTAL DOĞRULAMA (halkalar arasında temiz)
+    pdf.set_font('Report', 'B', size=5.2)
+    pdf.set_text_color(*BRAND)
+    pdf.set_xy(cx - inner_w / 2, cy + r - 6.8)
+    pdf.cell(inner_w, 3.2, 'DİJİTAL DOĞRULAMA', align='C')
 
 
 class ValuationPDF(FPDF):
@@ -117,15 +225,15 @@ def build_pdf(report, ornek=False):
         pdf.multi_cell(width or pdf.epw, line_height, clean(value), new_x='LMARGIN', new_y='NEXT',
                        align='L', wrapmode='CHAR' if link else 'WORD', link=link or '')
 
-    def heading(label):
-        ensure(48)
-        pdf.ln(6)
+    def heading(label, min_follow=36):
+        ensure(15 + min_follow)
+        pdf.ln(5)
         top = pdf.get_y()
         # Sitedeki kart başlıkları gibi: solda nane şerit, yeşil başlık.
         pdf.set_fill_color(*MINT)
         pdf.rect(pdf.l_margin, top+.5, 1.6, 5.5, style='F', round_corners=True, corner_radius=.8)
         text(label, True, 12.5, BAND, x=pdf.l_margin+4, width=pdf.epw-4, line_height=6.5)
-        pdf.ln(3)
+        pdf.ln(2.5)
 
     def bullet(value, index=None):
         indent = 8 if index is not None else 6
@@ -135,6 +243,18 @@ def build_pdf(report, ornek=False):
         pdf.set_y(top)
         text(value, width=pdf.epw-indent, x=pdf.l_margin+indent)
         pdf.ln(1)
+
+    def info_box(body, fill=LIGHT, accent=BRAND, text_color=INK, bold=False):
+        height = measure(body, bold=bold, size=9, width=pdf.epw-10, line_height=4.8) + 8
+        ensure(height + 3)
+        top = pdf.get_y()
+        pdf.set_fill_color(*fill)
+        pdf.rect(pdf.l_margin, top, pdf.epw, height, style='F', round_corners=True, corner_radius=3)
+        pdf.set_fill_color(*accent)
+        pdf.rect(pdf.l_margin, top+2.5, 1.4, height-5, style='F', round_corners=True, corner_radius=.7)
+        pdf.set_y(top+4)
+        text(body, bold=bold, size=9, color=text_color, width=pdf.epw-10, x=pdf.l_margin+5, line_height=4.8)
+        pdf.set_y(top+height+3)
 
     def panel(label, body, fill=LIGHT, accent=BRAND, badge=False):
         # Gerçekten uzun metinlerde her sayfaya sığan ayrı bir kutu çizilir.
@@ -157,7 +277,7 @@ def build_pdf(report, ornek=False):
                 pdf.set_font('Report', 'B', size=9)
                 badge_width = min(pdf.epw-10, pdf.get_string_width(clean(label))+8)
                 pdf.rect(pdf.l_margin+4, top+3, badge_width, 7, style='F')
-                text(label, True, 9, (255, 255, 255), width=badge_width-4, x=pdf.l_margin+6, line_height=5)
+                text(label, True, 9, WHITE, width=badge_width-4, x=pdf.l_margin+6, line_height=5)
             else:
                 text(label if first else label+' (devam)', True, 10, accent, width=pdf.epw-10, x=pdf.l_margin+5)
             pdf.set_y(top+11)
@@ -169,7 +289,7 @@ def build_pdf(report, ornek=False):
 
     def cards(items, note=None, sizes=None, dark=None, highlight=None):
         """Fiyat kartları. Köşeli dikdörtgen kalır: PDF–web eşlik testi kartı dikdörtgeninden bulur.
-        dark: koyu yeşil kart (ilan fiyatı); highlight: nane kenarlı vurgulu kart (hedef fiyat)."""
+        dark: koyu yeşil kart (ilan fiyatı); highlight: nane kenarlı vurgulu kart (son teklif fiyatı)."""
         gap, height = 4, 36 if note else 27
         width = (pdf.epw-gap*(len(items)-1))/len(items)
         ensure(height+6)
@@ -192,30 +312,104 @@ def build_pdf(report, ornek=False):
                 text(note, size=7.5, color=WHITE if koyu else MUTED, width=width-8, x=x+4.5, line_height=3.5)
         pdf.set_y(top+height+4)
 
-    def table(headers, rows, widths, align):
-        ensure(26)
+    def draw_cta():
+        ensure(42)
+        pdf.ln(3)
+        cta_top = pdf.get_y()
+        pdf.set_fill_color(*BAND)
+        pdf.rect(pdf.l_margin, cta_top, pdf.epw, 34, style='F', round_corners=True, corner_radius=4)
+        pdf.set_y(cta_top+5)
+        text('Bu aracı YerimeBak ile yerinde inceletin', True, 12.5, WHITE, x=pdf.l_margin+6, width=pdf.epw-12, line_height=6)
+        text('Satın almadan önce ilan beyanlarını ve bakım geçmişini yerinde uzman incelemesiyle doğrulatın. Ekspertiz talebi oluşturun:',
+             size=9, color=WHITE, x=pdf.l_margin+6, width=pdf.epw-12, line_height=4.5)
+        text('https://www.yerimebak.com.tr/ekspertiz-talebi', True, 9.5, MINT, x=pdf.l_margin+6, width=pdf.epw-12,
+             line_height=5, link='https://www.yerimebak.com.tr/ekspertiz-talebi')
+        pdf.set_y(cta_top+38)
+
+    def table(headers, rows, widths, align, font_size=9, padding=2, line_height=5):
+        # Küçük tablolar bütün olarak sığmıyorsa yeni sayfaya geçer; büyük tablolarda başlık tekrarlanır.
+        if rows and len(rows) <= 12:
+            est_height = 10 + len(rows) * (line_height + padding * 2 + 1)
+            ensure(est_height)
+        else:
+            ensure(26)
         pdf.set_x(pdf.l_margin)
-        pdf.set_font('Report', size=9)
+        pdf.set_font('Report', size=font_size)
         pdf.set_text_color(*INK)
         pdf.set_draw_color(*RULE)
-        pdf.set_fill_color(255, 255, 255)
-        with pdf.table(col_widths=widths, line_height=5, padding=2,
+        pdf.set_fill_color(*WHITE)
+        with pdf.table(col_widths=widths, line_height=line_height, padding=padding,
                        text_align=align, align='LEFT', borders_layout='HORIZONTAL_LINES',
-                       headings_style=FontFace(emphasis='BOLD', color=(255, 255, 255), fill_color=BAND),
+                       headings_style=FontFace(emphasis='BOLD', color=WHITE, fill_color=BAND),
                        cell_fill_color=LIGHT, cell_fill_mode='ROWS') as grid:
-            for values in [headers]+rows:
+            header_row = grid.row()
+            for value in headers:
+                header_row.cell(clean(value))
+            for values in rows:
                 row = grid.row()
                 for value in values:
-                    row.cell(clean(value))
+                    if isinstance(value, tuple) and len(value) == 2:
+                        label_text, link_url = value
+                        if _is_web_url(link_url):
+                            row.cell(clean(label_text), link=link_url, style=FontFace(emphasis='BOLD', color=BRAND))
+                        else:
+                            row.cell(clean(label_text))
+                    else:
+                        row.cell(clean(value))
         pdf.ln(3)
 
     def source_links(sources):
-        for source in sources or []:
-            source = str(source)
-            text(source, size=8, color=MUTED, line_height=4,
-                 link=source if source.startswith(('https://', 'http://')) else None)
+        valid = [str(s).strip() for s in (sources or []) if _is_web_url(str(s))]
+        if not valid:
+            return
+        ensure(6)
+        pdf.set_font('Report', 'B', size=8)
+        pdf.set_text_color(*BRAND)
+        x = pdf.l_margin
+        y = pdf.get_y()
+        for index, url in enumerate(valid, 1):
+            label = f'[Kaynak {index}]'
+            w = pdf.get_string_width(label) + 2
+            if x + w > pdf.w - pdf.r_margin and x > pdf.l_margin:
+                x = pdf.l_margin
+                y += 5
+                if y + 5 > pdf.h - pdf.b_margin:
+                    pdf.add_page()
+                    y = pdf.get_y()
+            pdf.set_xy(x, y)
+            pdf.cell(w, 4.5, label, link=url)
+            x += w + 2.5
+        pdf.set_xy(pdf.l_margin, y + 5)
 
     expert_line_count = 0
+
+    def expert_assessment_data(item):
+        uzman = item.get('uzmanDegerlendirmesi')
+        if not isinstance(uzman, dict):
+            return None
+        etiket = uzman.get('etiket')
+        metin = (uzman.get('metin') or '').strip()
+        if etiket in EXPERT_ASSESSMENT and metin:
+            label, fg, bg = EXPERT_ASSESSMENT[etiket]
+            return label, fg, bg, metin
+        return None
+
+    def draw_expert_assessment(item):
+        data = expert_assessment_data(item)
+        if not data:
+            return
+        label, fg, bg, metin = data
+        full_text = f'{label} — {metin}'
+        height = measure(full_text, bold=False, size=8.5, width=pdf.epw-8, line_height=4.4) + 5
+        ensure(height + 2)
+        top = pdf.get_y()
+        pdf.set_fill_color(*bg)
+        pdf.rect(pdf.l_margin, top, pdf.epw, height, style='F', round_corners=True, corner_radius=2)
+        pdf.set_fill_color(*fg)
+        pdf.rect(pdf.l_margin, top+1.5, 1.4, height-3, style='F', round_corners=True, corner_radius=.7)
+        pdf.set_y(top+2.5)
+        text(full_text, bold=True, size=8.5, color=fg, width=pdf.epw-8, x=pdf.l_margin+4.5, line_height=4.4)
+        pdf.set_y(top+height+1.5)
 
     def issue_label(item):
         label = ISSUE_IMPORTANCE.get(item.get('onem'))
@@ -226,6 +420,8 @@ def build_pdf(report, ornek=False):
 
     def expert_line(item):
         nonlocal expert_line_count
+        if expert_assessment_data(item):
+            return
         if item.get('onem') == 'yuksek' and expert_line_count < 3:
             text(EXPERT_LINE, size=8.5, color=BRAND)
             expert_line_count += 1
@@ -245,16 +441,42 @@ def build_pdf(report, ornek=False):
         order = {'yuksek': 0, 'orta': 1, 'dusuk': 2}
         for label, group in issue_groups(items):
             if label:
-                ensure(48)
+                ensure(44)
                 text(label, True, 10.5, BRAND)
                 pdf.ln(2)
                 group = sorted(group, key=lambda item: order.get(item.get('onem'), 3))
             for item in group:
                 render(item)
 
+    def measure_risk_block(item):
+        h = measure(item.get('baslik'), bold=True)
+        uzman = expert_assessment_data(item)
+        if uzman:
+            h += measure(f'{uzman[0]} — {uzman[3]}', size=8.5, width=pdf.epw-8, line_height=4.4) + 7
+        if ISSUE_IMPORTANCE.get(item.get('onem')):
+            h += 4.5
+        if item.get('kilometreUyarisi'):
+            h += 4.5
+        h += measure(item.get('aciklama'))
+        if item.get('etkiledigi'):
+            h += measure('Etkilediği sürümler: '+item['etkiledigi'])
+        if item.get('belirtiler'):
+            h += measure('Belirtiler: '+'; '.join(item['belirtiler']))
+        h += measure('Nasıl kontrol edilir: '+str(item.get('kontrol') or 'Servis kayıtlarıyla doğrulayın.'))
+        h += 15
+        if isinstance(item.get('tipikKm'), dict):
+            h += 5
+        for field in ('maliyetKaynagi', 'kmKaynagi'):
+            if isinstance(item.get(field), dict):
+                h += 10
+        if item.get('kaynaklar'):
+            h += 6
+        return h + 6
+
     def risk_details(item):
-        ensure(36)
+        ensure(measure_risk_block(item))
         text(item.get('baslik'), True)
+        draw_expert_assessment(item)
         issue_label(item)
         text(item.get('aciklama'))
         if item.get('etkiledigi'):
@@ -265,11 +487,11 @@ def build_pdf(report, ornek=False):
         text(item.get('kanitSeviyesi') or ('Resmî kayıt' if item.get('guven') == 'yuksek' else 'Teknik kaynak'))
         cost = item.get('tahminiMaliyet')
         text('Tahmini masraf: '+(f'{_num(cost.get("min"))}–{_num(cost.get("max"))} TL'
-                          if isinstance(cost, dict) else 'kaynakta belirtilmemiş'))
+                                 if isinstance(cost, dict) else 'kaynakta belirtilmemiş'))
         span = item.get('tipikKm')
         if isinstance(span, dict):
             text('Genelde '+(_num(span.get('min'))+' km civarı' if span.get('min') == span.get('max')
-                            else _num(span.get('min'))+'–'+_num(span.get('max'))+' km'))
+                             else _num(span.get('min'))+'–'+_num(span.get('max'))+' km'))
         for field, label in (('maliyetKaynagi', 'Masraf kaynağı'), ('kmKaynagi', 'Kilometre kaynağı')):
             source = item.get(field)
             if isinstance(source, dict):
@@ -280,9 +502,22 @@ def build_pdf(report, ornek=False):
         expert_line(item)
         pdf.ln(4)
 
+    def measure_complaint_block(item):
+        h = measure(item.get('baslik'), bold=True)
+        uzman = expert_assessment_data(item)
+        if uzman:
+            h += measure(f'{uzman[0]} — {uzman[3]}', size=8.5, width=pdf.epw-8, line_height=4.4) + 7
+        if ISSUE_IMPORTANCE.get(item.get('onem')):
+            h += 4.5
+        h += 5 + measure(item.get('aciklama')) + 11
+        if item.get('kaynaklar'):
+            h += 6
+        return h + 5
+
     def complaint_details(item):
-        ensure(30)
+        ensure(measure_complaint_block(item))
         text(item.get('baslik'), True)
+        draw_expert_assessment(item)
         issue_label(item)
         text('Kullanıcı deneyimi', size=8.5, color=MUTED)
         text(item.get('aciklama'))
@@ -293,12 +528,15 @@ def build_pdf(report, ornek=False):
 
     vehicle = report['arac']
     valuation, market = report['degerleme'], report['piyasa']
+
     def legacy_comparable_warning(value):
         message = f'Yalnızca {market.get("emsalSayisi")} doğrulanmış emsal ilan bulundu (hedef 5)'
         return (market.get('emsalSayisi') in (3, 4)
                 and value in (message, message+'.'))
+
     identity = report['rapor']
     date = datetime.fromisoformat(identity['created_at'].replace('Z', '+00:00')).astimezone(ZoneInfo('Europe/Istanbul')).strftime('%d.%m.%Y')
+
     # Kapak: sitedeki rapor başlığı gibi koyu yeşil bant (032 referansı, 08.11.2026).
     band_height = 64
     pdf.set_fill_color(*BAND)
@@ -328,7 +566,8 @@ def build_pdf(report, ornek=False):
     if vehicle.get('paket'):
         text(vehicle['paket'], True, 12.5, MINT, line_height=6.5)
     pdf.set_y(band_height+5)
-    # Bilgi çipleri: yıl, km, yakıt, vites (sitedeki 2×2 / 4 sütun çipleri).
+
+    # Bilgi çipleri: yıl, km, yakıt, vites.
     chips = (('Model yılı', str(vehicle.get('yil') or '—')), ('Kilometre', f'{_num(vehicle.get("km"))} km'),
              ('Yakıt', vehicle.get('yakit') or '—'), ('Vites', vehicle.get('vites') or '—'))
     gap = 3
@@ -346,6 +585,7 @@ def build_pdf(report, ornek=False):
          + (f' • İlan fiyatı {_money(vehicle.get("ilanFiyati"))}' if vehicle.get('ilanFiyati') else ''), size=8.5, color=MUTED)
     text('YerimeBak uzman incelemesi içermez. Müşterinin sunduğu ekspertiz raporu ve beyanına dayalı hesaplama.'
          if report.get('ekspertizRaporu') else 'Uzman incelemesi içermez. İlan/müşteri beyanına dayalı hesaplama.', size=8.5, color=MUTED)
+
     inspection = report.get('ekspertizRaporu')
     if inspection:
         heading('Ekspertiz raporundan okunan bulgular')
@@ -353,42 +593,61 @@ def build_pdf(report, ornek=False):
         for finding in inspection.get('bulgular') or []:
             label = {'ciddi': 'Yerinde doğrulatın', 'pazarlik': 'Kozmetik / küçük onarım', 'bilgi': 'Bilgi'}.get(finding.get('ciddiyet'), 'Bilgi')
             bullet(label + ': ' + str(finding.get('metin') or ''))
+
+    # 1. Fiyatlar: yalnız iki kart yan yana (İlan fiyatı ve YerimeBak piyasa değeri)
     summary = report.get('ozet') or {}
     heading('Fiyatlar')
-    fair = valuation.get('adilFiyatAraligi') or {}
-    cards([('Adil fiyat aralığı', _money(fair.get('min'))+' -\n'+_money(fair.get('max'))),
-           ('Tavsiye alım fiyatı', _money(valuation.get('tavsiyeFiyat'))),
-           ('İlan fiyatı', _money(vehicle.get('ilanFiyati')))],
-          note=(summary.get('piyasaKonumu') or {}).get('metin'), sizes=[12, 16, 16], dark=2)
-    text('Hasarsız piyasa değeri: '+_money(valuation.get('temizPiyasaDegeri')), size=9, color=MUTED)
-    heading('Özet — beş cevap')
-    fair = summary.get('adilFiyat') or {}
-    for label, value in (
-        ('Piyasaya göre fiyatı', (summary.get('piyasaKonumu') or {}).get('metin')),
-        ('Adil fiyat', f'{_money(fair.get("min"))} – {_money(fair.get("max"))}'),
-        ('En önemli riskler', [risk for risk in summary.get('riskler') or [] if not legacy_comparable_warning(risk)]),
-        ('Pazarlık gerekçeleri', summary.get('pazarlikGerekceleri') or []),
-        ('Şimdi ne yapmalı?', summary.get('simdiNeYapmali')),
-    ):
-        body_height = sum(measure(item, width=pdf.epw-6)+1 for item in value) if isinstance(value, list) else measure(value)
-        ensure(measure(label, True)+body_height+2)
-        text(label, True)
-        if isinstance(value, list):
-            for item in value:
-                bullet(item)
-            if not value:
-                text('Belirtilmedi')
-        else:
-            text(value)
-        pdf.ln(1)
+    cards([
+        ('İlan fiyatı', _money(vehicle.get('ilanFiyati'))),
+        ('YerimeBak piyasa değeri', _money(_market_value(valuation))),
+    ], sizes=[16, 16], dark=0)
+    # 2. Piyasa konumu cümlesi rapor başında bir kez (kartların altında)
+    market_position = (summary.get('piyasaKonumu') or {}).get('metin')
+    if market_position:
+        info_box(market_position, fill=LIGHT, accent=BRAND, text_color=BAND, bold=True)
+
+    # Özet: Piyasaya göre fiyatı ve Adil fiyat satırları kalkar; CTA "En önemli riskler" altına gelir.
+    cta_drawn = False
+    if summary:
+        heading('Özet')
+        for key, label, value in (
+            ('riskler', 'En önemli riskler', [risk for risk in summary.get('riskler') or [] if not legacy_comparable_warning(risk)]),
+            ('gerekceler', 'Pazarlık gerekçeleri', summary.get('pazarlikGerekceleri') or []),
+            ('simdi', 'Şimdi ne yapmalı?', summary.get('simdiNeYapmali')),
+        ):
+            body_height = sum(measure(item, width=pdf.epw-6)+1 for item in value) if isinstance(value, list) else measure(value)
+            ensure(measure(label, True)+body_height+2)
+            text(label, True)
+            if isinstance(value, list):
+                for item in value:
+                    bullet(item)
+                if not value:
+                    text('Belirtilmedi')
+            else:
+                text(value)
+            pdf.ln(1)
+            if key == 'riskler':
+                draw_cta()
+                cta_drawn = True
+    if not cta_drawn:
+        draw_cta()
+
+    # 4. Pazarlık planı
     plan = report.get('pazarlikPlani')
     if plan:
-        ensure(65)
+        ensure(72)
         heading('Pazarlık planı')
-        cards([('Açılış teklifi:', _money(plan.get('acilisTeklifi'))),
-               ('Hedef fiyat:', _money(plan.get('hedefFiyat'))),
-               ('Üst sınır:', _money(plan.get('ustSinir')))], highlight=1)
-        text('Potansiyel kazanç: '+_money(plan.get('potansiyelKazanc')), True)
+        text('Araç alırken kazanılır.', True, 11, BAND, line_height=6)
+        pdf.ln(1.5)
+        cards([
+            ('Açılış teklifi', _money(plan.get('acilisTeklifi'))),
+            ('Son teklif fiyatı', _money(_final_offer(plan))),
+        ], sizes=[15, 15], highlight=1)
+        gain = _expected_gain(plan, vehicle.get('ilanFiyati'))
+        if gain is not None:
+            text('Beklenen kazanç: ' + _gain_text(gain), True, 10, BAND)
+        text('Son teklifin altında kaldığınız her tutar doğrudan kazancınızı artırır.', size=8.5, color=MUTED)
+        pdf.ln(1.5)
         if plan.get('uyari'):
             text(plan['uyari'])
         text('Adımlar', True)
@@ -397,14 +656,16 @@ def build_pdf(report, ornek=False):
         text('Gerekçeler', True)
         for reason in plan.get('gerekceler') or []:
             bullet(reason)
-        text('Benzer ilanlar tablosuna bakın.', size=8.5, color=MUTED)
-    # Satıcıya gönderilecek mesaj ayrı bölüm (09.11.2026; sitedeki kartla aynı).
+
+    # Satıcıya gönderilecek mesaj ayrı bölüm
     if plan and plan.get('saticiMesaji'):
         ensure(55)
         heading('Satıcıya gönderilecek mesaj')
         text('Kopyalayıp ilan sahibine gönderin; rakam pazarlık planındaki açılış teklifinizdir.', size=8.5, color=MUTED)
         pdf.ln(1)
         panel('Mesajınız', plan['saticiMesaji'])
+
+    # 9. Enflasyona göre kazanç tahmini
     projection = report.get('getiri')
     if projection:  # oran girilmemişse bölüm hiç gösterilmez
         aylik = projection.get('aylikEnflasyonYuzde')
@@ -413,7 +674,7 @@ def build_pdf(report, ornek=False):
         yillik = projection.get('yillikEnflasyonYuzde', oran(12))
         ensure(110)
         heading('Enflasyona göre kazanç tahmini')
-        text(f'Aracı tavsiye alım fiyatından ({_money(projection.get("alisFiyati"))}) alırsanız araç enflasyonuna '
+        text(f'Aracı son teklif fiyatınızdan ({_money(projection.get("alisFiyati"))}) alırsanız araç enflasyonuna '
              'göre tahmini değeri ve kazancınız.', size=8.5, color=MUTED)
         pdf.ln(1)
         cards([('6 aylık araç enflasyonu:', _pct(alti)), ('Yıllık araç enflasyonu:', _pct(yillik)),
@@ -421,6 +682,7 @@ def build_pdf(report, ornek=False):
 
         def isaretli(value):
             return ('+' if value >= 0 else '−') + _money(abs(value)) if isinstance(value, (int, float)) else '—'
+
         for key, label in (('altiAy', '6 ay sonra'), ('birYil', '1 yıl sonra')):
             horizon = projection.get(key) or {}
             kazanc = isaretli(horizon.get('getiriTl'))
@@ -437,6 +699,8 @@ def build_pdf(report, ornek=False):
         tarih = '.'.join(reversed(tarih.split('-'))) if tarih.count('-') == 2 else tarih
         note = ' · '.join(str(v) for v in (projection.get('kaynak'), tarih) if v)
         text(((note + '. ') if note else '') + str(projection.get('aciklama') or ''), size=8.5, color=MUTED)
+
+    # Riskler ve şikâyetler
     risks = report.get('modelRiskleri') or {}
     # Eski kayıtlarda düşük güvenli maddeler olabilir; müşteriye gösterilmez.
     shown = [r for r in risks.get('riskler') or [] if r.get('guven') in ('yuksek', 'orta')]
@@ -445,11 +709,11 @@ def build_pdf(report, ornek=False):
     critical += sorted((item for item in complaints if item.get('onem') == 'yuksek'),
                        key=lambda item: item.get('kaynakSayisi') or 0, reverse=True)[:2-len(critical)]
     if critical:
-        pdf.ln(5)
+        pdf.ln(4)
         panel('Bu araçta en çok dikkat etmeniz gerekenler',
               '\n'.join(f'{index}. {item.get("baslik") or "Kontrol başlığı"}'
                         for index, item in enumerate(critical, 1)),
-              fill=PEACH, accent=ISSUE_IMPORTANCE['yuksek'][1])
+              fill=PEACH, accent=ALERT_TEXT)
     if 'modelRiskleri' in report:
         heading('Bu araçta dikkat edilecekler' if risks.get('gorunumSurumu') == 2 else 'Modelin bilinen sorunları')
         text('Bu başlıklar arıza teşhisi değildir; araç sürümü, şasi numarası ve servis kayıtlarıyla doğrulayın.')
@@ -474,26 +738,23 @@ def build_pdf(report, ornek=False):
         heading('Satıcıya sorulacak sorular')
         for index, question in enumerate(report.get('saticiSorulari') or [], 1):
             bullet(question, index)
-    # Sitedeki son çağrı bandı gibi koyu yeşil kutu (032).
-    ensure(40)
-    pdf.ln(6)
-    cta_top = pdf.get_y()
-    pdf.set_fill_color(*BAND)
-    pdf.rect(pdf.l_margin, cta_top, pdf.epw, 34, style='F', round_corners=True, corner_radius=4)
-    pdf.set_y(cta_top+5)
-    text('Bu aracı YerimeBak ile yerinde inceletin', True, 12.5, WHITE, x=pdf.l_margin+6, width=pdf.epw-12, line_height=6)
-    text('Satın almadan önce ilan beyanlarını ve bakım geçmişini yerinde uzman incelemesiyle doğrulatın. Ekspertiz talebi oluşturun:',
-         size=9, color=WHITE, x=pdf.l_margin+6, width=pdf.epw-12, line_height=4.5)
-    text('https://www.yerimebak.com.tr/ekspertiz-talebi', True, 9.5, MINT, x=pdf.l_margin+6, width=pdf.epw-12,
-         line_height=5, link='https://www.yerimebak.com.tr/ekspertiz-talebi')
-    pdf.set_y(cta_top+38)
+
+    # 8. Değer kaybı
     heading('Değer kaybı tablosu')
-    table(('Kalem', 'Durum', 'Yüzde', 'Tutar'), [
+    loss_items = valuation.get('kalemler') or []
+    loss_total = valuation.get('toplamDegerKaybiTutar')
+    if loss_total is None:
+        loss_total = sum(k.get('tutar') or 0 for k in loss_items if isinstance(k.get('tutar'), (int, float)))
+    if not loss_total:
+        info_box(ZERO_LOSS_TEXT, fill=LIGHT, accent=BRAND, text_color=INK)
+    else:
+        table(('Kalem', 'Durum', 'Yüzde', 'Tutar'), [
             (str(k.get('baslik') or '—'), str(k.get('durum') or '—'), _pct(k.get('yuzde', 0), 2), _money(k.get('tutar')))
-            for k in valuation.get('kalemler') or []], (3, 2, 1, 2), ('LEFT', 'LEFT', 'RIGHT', 'RIGHT'))
-    text(f'Toplam kayıp: {_pct(valuation.get("toplamDegerKaybiYuzde", 0), 2)} • {_money(valuation.get("toplamDegerKaybiTutar"))}')
+            for k in loss_items], (3, 2, 1, 2), ('LEFT', 'LEFT', 'RIGHT', 'RIGHT'))
+        text(f'Toplam kayıp: {_pct(valuation.get("toplamDegerKaybiYuzde", 0), 2)} • {_money(loss_total)}')
     if valuation.get('ozet'):
         text(valuation['ozet'])
+
     transition = market.get('gecisYili')
     if transition:
         heading(f"{transition.get('yil')} bu model için kasa geçiş yılı")
@@ -521,6 +782,17 @@ def build_pdf(report, ornek=False):
               'bulunamadi': 'İki kasa için de yeterli ilan bulunamadı.'}.get(transition.get('neden'), ''))
         text('Nasıl anlarsınız: ilan fotoğraflarında ön ızgara, far ve stop tasarımına bakın; satıcıdan ruhsattaki ilk tescil '
              'tarihini ve aracın kasa kodunu isteyin. Yerinde ekspertizde uzmanımız kasayı da doğrular.', size=9, color=MUTED)
+
+    # 1. Fiyat ayrıntıları (Benzer ilanlar bölümünün hemen önü)
+    heading('Fiyat ayrıntıları', min_follow=36)
+    fair = valuation.get('adilFiyatAraligi') or {}
+    cards([
+        ('Adil fiyat aralığı', _money(fair.get('min'))+' -\n'+_money(fair.get('max'))),
+        ('Tavsiye alım fiyatı', _money(valuation.get('tavsiyeFiyat'))),
+        ('Hasarsız piyasa değeri', _money(valuation.get('temizPiyasaDegeri'))),
+    ], sizes=[11.5, 14, 14])
+
+    # 7. Benzer ilanlar tablosu
     heading('Benzer ilanlar')
     if market.get('emsalSayisi') in (3, 4):
         text(f"{market['emsalSayisi']} benzer ilan bulundu; 5'ten az olduğu için fiyatlar yön göstericidir.")
@@ -542,27 +814,45 @@ def build_pdf(report, ornek=False):
     for sample in (plan or {}).get('kanitIlanlar') or []:
         if sample not in samples and not (sample.get('url') and any(s.get('url') == sample['url'] for s in samples)):
             samples.append(sample)
+
+    def _listing_cell(sample):
+        url = sample.get('url')
+        return ('[İlanı gör]', url) if _is_web_url(url) else '—'
+
     if any(s.get('duzeltilmisFiyat') for s in samples):
-        table(('Site', 'Yıl', 'Km', 'İlan fiyatı', 'Bu araca göre'), [
-              (sample.get('site') or 'Kaynak', str(sample.get('yil') or '—'), _num(sample.get('km')),
-               _money(sample.get('fiyat')), _money(sample.get('duzeltilmisFiyat'))) for sample in samples],
-              (3.4, 1.1, 1.6, 2.2, 2.2), ('LEFT', 'CENTER', 'RIGHT', 'RIGHT', 'RIGHT'))
+        table(
+            ('Site', 'Yıl', 'Km', 'Paket', 'Vites', 'Fiyat', 'Bu araca göre', 'İlan'),
+            [(sample.get('site') or 'Kaynak', str(sample.get('yil') or '—'), _num(sample.get('km')),
+              str(sample.get('paket') or '—'), str(sample.get('vites') or '—'),
+              _money(sample.get('fiyat')), _money(sample.get('duzeltilmisFiyat')), _listing_cell(sample))
+             for sample in samples],
+            (2.1, 0.9, 1.35, 1.95, 1.35, 1.85, 1.95, 1.35),
+            ('LEFT', 'CENTER', 'RIGHT', 'LEFT', 'LEFT', 'RIGHT', 'RIGHT', 'CENTER'),
+            font_size=7.5, padding=1.5, line_height=4.2,
+        )
     else:
-        table(('Site', 'Yıl', 'Km', 'Fiyat'), [(sample.get('site') or 'Kaynak', str(sample.get('yil') or '—'),
-              _num(sample.get('km')), _money(sample.get('fiyat'))) for sample in samples],
-              (4, 1.4, 1.8, 2.8), ('LEFT', 'CENTER', 'RIGHT', 'RIGHT'))
-    for sample in samples:
-        if sample.get('url'):
-            text(sample.get('site') or 'Kaynak', True, 8, MUTED, line_height=4)
-            source_links([sample['url']])
+        table(
+            ('Site', 'Yıl', 'Km', 'Paket', 'Vites', 'Fiyat', 'İlan'),
+            [(sample.get('site') or 'Kaynak', str(sample.get('yil') or '—'), _num(sample.get('km')),
+              str(sample.get('paket') or '—'), str(sample.get('vites') or '—'),
+              _money(sample.get('fiyat')), _listing_cell(sample))
+             for sample in samples],
+            (2.4, 1.0, 1.5, 2.3, 1.5, 2.1, 1.5),
+            ('LEFT', 'CENTER', 'RIGHT', 'LEFT', 'LEFT', 'RIGHT', 'CENTER'),
+            font_size=8, padding=1.6, line_height=4.4,
+        )
     for warning in market.get('uyarilar') or []:
         if legacy_comparable_warning(warning):
             continue
         text(warning)
+
+    # 10. Bilgi kaynakları + Dijital doğrulama her zaman kendi temiz son sayfasında başlar.
+    if pdf.get_y() > pdf.t_margin + 10:
+        pdf.add_page()
     sources = [source for source in report.get('bilgiKaynaklari') or []
                if source.get('kaynak') != 'tahmin' or report.get('getiri')]
     if sources:
-        heading('Bilgi kaynakları')
+        heading('Bilgi kaynakları', min_follow=20)
         for source in sources:
             text(f'{source.get("alan")}: {source.get("aciklama")}')
     if ornek:
@@ -570,15 +860,14 @@ def build_pdf(report, ornek=False):
         pdf.ln(5)
         text('Örnek rapordur, doğrulanamaz', True, color=BRAND)
     else:
-        if pdf.get_y() > pdf.h-132:
-            pdf.add_page()
-        heading('Dijital doğrulama')
+        heading('Dijital doğrulama', min_follow=68)
         text(identity['report_no'], True)
         text(identity['verification_code'])
-        text('https://www.yerimebak.com.tr/dogrula/'+identity['verification_code'])
-        if pdf.get_y() > pdf.h-98:
-            pdf.add_page()
-        pdf.image(io.BytesIO(seal_png(identity['verification_code'], identity['report_no'], date, SEAL_TITLE)), x=18, y=pdf.get_y(), w=48)
-        pdf.ln(52)
-    text(DISCLAIMER, size=9)
+        verify_url = 'https://www.yerimebak.com.tr/dogrula/' + identity['verification_code']
+        text(verify_url, link=verify_url, color=BRAND)
+        pdf.ln(4)
+        seal_y = pdf.get_y()
+        draw_vector_seal(pdf, pdf.l_margin, seal_y, 52, identity['report_no'], date, identity['verification_code'])
+        pdf.set_y(seal_y + 56)
+    text(DISCLAIMER, size=9, color=MUTED)
     return bytes(pdf.output())

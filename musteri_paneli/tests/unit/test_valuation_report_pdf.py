@@ -52,7 +52,7 @@ def test_pdf_akilli_alici_bolumleri_turkce_ve_uzun_url():
         'degerleme': {'temizPiyasaDegeri': 950000, 'tavsiyeFiyat': 920000,
                       'adilFiyatAraligi': {'min': 900000, 'max': 960000}, 'kalemler': []},
         'piyasa': {'guvenSkoru': 80, 'kaynaklar': []},
-        'pazarlikPlani': {'acilisTeklifi': 900000, 'hedefFiyat': 930000, 'ustSinir': 960000,
+        'pazarlikPlani': {'acilisTeklifi': 900000, 'hedefFiyat': 930000, 'ustSinir': 955000,
                           'potansiyelKazanc': 120000, 'adimlar': ['Açılış teklifini verin.'],
                           'gerekceler': ['Sağ ön çamurluk boyalı'], 'saticiMesaji': 'Merhaba, 2020 Renault Clio için 900.000 TL öneriyorum.',
                           'kanitIlanlar': [{'site': 'arabam.com', 'url': long_url, 'fiyat': 930000, 'yil': 2020, 'km': 58000},
@@ -73,12 +73,71 @@ def test_pdf_akilli_alici_bolumleri_turkce_ve_uzun_url():
         assert len(document.pages) >= 3  # 25 risk sayfa taşırır
         text = '\n'.join(page.extract_text() for page in document.pages)
         # Kartta etiket ve büyük rakam ayrı satırlarda: içerik korunur.
-        for part in ('Pazarlık planı', 'Açılış teklifi:', '900.000 TL', 'Modelin bilinen sorunları', 'Şanzıman titreşimi 24',
+        for part in ('Pazarlık planı', 'Araç alırken kazanılır.', 'Açılış teklifi', 'Son teklif fiyatı', '900.000 TL',
+                     'Beklenen kazanç: 120.000 – 150.000 TL', 'Modelin bilinen sorunları', 'Şanzıman titreşimi 24',
                      'Resmî kayıt', 'kaynakta belirtilmemiş', 'Bu kilometrede doğrulanacak bakımlar',
                      'Satıcıya sorulacak sorular', '2. Motor kaputu neden boyandı?',
-                     'Bu aracı YerimeBak ile yerinde inceletin', 'https://www.yerimebak.com.tr/ekspertiz-talebi'):
+                     'Bu aracı YerimeBak ile yerinde inceletin', 'https://www.yerimebak.com.tr/ekspertiz-talebi',
+                     '[Kaynak 1]', '[İlanı gör]'):
             assert part in text, part
+        assert 'Üst sınır' not in text and '955.000 TL' not in text
+        assert 'Potansiyel kazanç' not in text and 'Hedef fiyat' not in text
+        assert 'Benzer ilanlar tablosuna bakın.' not in text
         assert 'Forum söylentisi' not in text and 'doğrulanmamış' not in text and 'Güven:' not in text
         assert 'Maliyet' not in text.split('Bu kilometrede doğrulanacak bakımlar')[1].split('Satıcıya sorulacak')[0]
         for page in document.pages:
             assert all(0 <= ch['x0'] < ch['x1'] <= page.width+1 for ch in page.chars)
+
+
+def test_pdf_eski_kayit_ust_sinir_gizli_sifir_kayip_ve_vektorel_muhur():
+    """Yeni alanlar olmayan eski kayıt hatasız üretilir; üst sınır gizlidir; 0 TL bilgi kutusu ve vektörel mühür okunur."""
+    report = {
+        'arac': {'marka': 'Skoda', 'model': 'Kamiq', 'paket': '1.0 TSI Premium', 'yil': 2025, 'km': 12000,
+                 'yakit': 'Benzin', 'vites': 'Otomatik', 'ilanFiyati': 1795000},
+        'karar': {'sonuc': 'PAZARLIK YAP', 'aciklama': 'Piyasayla uyumlu', 'guvenSeviyesi': 'yuksek'},
+        'degerleme': {'temizPiyasaDegeri': 1810000, 'toplamDegerKaybiTutar': 0, 'toplamDegerKaybiYuzde': 0,
+                      'tavsiyeFiyat': 1750000, 'adilFiyatAraligi': {'min': 1720000, 'max': 1850000}, 'kalemler': []},
+        'piyasa': {'emsalSayisi': 5, 'ortalama': 1810000, 'medyan': 1810000, 'kaynaklar': [
+            {'site': 'arabam.com', 'url': 'https://www.arabam.com/ilan/1', 'yil': 2025, 'km': 10000, 'fiyat': 1800000},
+        ]},
+        'ozet': {'piyasaKonumu': {'metin': 'Piyasayla uyumlu (%0,8 altında)'}, 'adilFiyat': {'min': 1720000, 'max': 1850000},
+                 'riskler': ['Boya beyanını doğrulayın.'], 'pazarlikGerekceleri': ['Benzer ilanlar mevcut.'],
+                 'simdiNeYapmali': 'Ekspertiz yaptırın.'},
+        'pazarlikPlani': {'acilisTeklifi': 1705000, 'hedefFiyat': 1750000, 'ustSinir': 1787000,
+                          'potansiyelKazanc': 45000, 'adimlar': ['Açılış teklifi iletin.'],
+                          'gerekceler': ['Emsaller yakın.'], 'kanitIlanlar': [], 'saticiMesaji': 'Merhaba, teklifim 1.705.000 TL.'},
+        'modelRiskleri': {'gorunumSurumu': 2, 'riskler': [
+            {'baslik': '3 silindir titreşimi', 'kategori': 'motor', 'guven': 'orta', 'onem': 'yuksek',
+             'aciklama': 'Rölantide hafif titreşim hissedilebilir.', 'kontrol': 'Rölantide dinleyin.',
+             'uzmanDegerlendirmesi': {'etiket': 'normal', 'metin': '3 silindirli motorların tamamında görülen doğal yapıdır, arıza değildir.'},
+             'kaynaklar': ['https://teknik.example/kamiq']},
+        ]},
+        'bilgiKaynaklari': [{'alan': 'Piyasa', 'kaynak': 'internet_ilanlari', 'aciklama': 'İnternet ilanları'}],
+        'rapor': {'id': 'eski-1', 'report_no': 'YD 2026-000003', 'created_at': '2026-11-08T10:00:00+00:00',
+                  'verification_code': 'YD-TEST-0003'},
+    }
+    content = build_pdf(report)
+    with pdfplumber.open(io.BytesIO(content)) as document:
+        full_text = '\n'.join(page.extract_text() or '' for page in document.pages)
+        last_page_text = document.pages[-1].extract_text() or ''
+        # Tekrar eden piyasa konumu cümlesi PDF metninde tam 1 kez geçer
+        assert full_text.count('Piyasayla uyumlu (%0,8 altında)') == 1
+        # Üst sınır hiçbir yerde görünmez
+        assert '1.787.000' not in full_text
+        assert 'Üst sınır' not in full_text
+        # Yedek hesaplar: piyasaDegeri=1.810.000, beklenenKazanc=45.000 – 90.000 TL
+        assert '1.810.000 TL' in full_text
+        assert 'Beklenen kazanç: 45.000 – 90.000 TL' in full_text
+        # Değer kaybı 0 bilgi kutusu
+        assert 'Beyana göre araçta boya/değişen bulunmadığı için değer kaybı 0 TL olarak hesaplanmıştır.' in full_text
+        # Uzman değerlendirmesi var -> eski EXPERT_LINE görünmez
+        assert 'Normal karakteristik — 3 silindirli motorların tamamında görülen doğal yapıdır, arıza değildir.' in full_text
+        assert 'YerimeBak uzmanı bunu yerinde kontrol eder.' not in full_text
+        # Temiz son sayfa: Bilgi kaynakları + Dijital doğrulama + vektörel mühür gerçek metni
+        assert 'Bilgi kaynakları' in last_page_text
+        assert 'Dijital doğrulama' in last_page_text
+        assert 'Benzer ilanlar' not in last_page_text
+        for seal_part in ('YERİMEBAK', 'DEĞERLEME', 'YD 2026-000003', '08.11.2026', 'YD-TEST-0003', 'DİJİTAL DOĞRULAMA'):
+            assert seal_part in last_page_text, seal_part
+        # CTA En önemli riskler altında, Değer kaybı tablosundan önce
+        assert full_text.index('En önemli riskler') < full_text.index('Bu aracı YerimeBak ile yerinde inceletin') < full_text.index('Pazarlık planı')
