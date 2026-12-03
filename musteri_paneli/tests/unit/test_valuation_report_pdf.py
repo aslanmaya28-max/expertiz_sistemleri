@@ -55,7 +55,6 @@ def test_pdf_akilli_alici_bolumleri_turkce_ve_uzun_url():
         'pazarlikPlani': {'acilisTeklifi': 900000, 'hedefFiyat': 930000, 'ustSinir': 955000,
                           'potansiyelKazanc': 120000, 'adimlar': ['Açılış teklifini verin.'],
                           'gerekceler': ['Sağ ön çamurluk boyalı'], 'saticiMesaji': 'Merhaba, 2020 Renault Clio için 900.000 TL öneriyorum.',
-                          'ikinciMesaj': 'Anlıyorum; son olarak 930.000 TL diyebilirim.',
                           'kanitIlanlar': [{'site': 'arabam.com', 'url': long_url, 'fiyat': 930000, 'yil': 2020, 'km': 58000},
                                            {'site': 'otoshops', 'url': None, 'fiyat': 940000, 'yil': 2020, 'km': 61000}]},
         'modelRiskleri': {'riskler': [{'baslik': f'Şanzıman titreşimi {n}', 'aciklama': 'Düşük devirde sarsıntı.',
@@ -79,8 +78,7 @@ def test_pdf_akilli_alici_bolumleri_turkce_ve_uzun_url():
                      'Resmî kayıt', 'kaynakta belirtilmemiş', 'Bu kilometrede doğrulanacak bakımlar',
                      'Satıcıya sorulacak sorular', '2. Motor kaputu neden boyandı?',
                      'Bu aracı YerimeBak ile yerinde inceletin', 'https://www.yerimebak.com.tr/ekspertiz-talebi',
-                     '[Kaynak 1]', '[İlanı gör]', 'Satıcı olumsuz cevap verirse', '2. mesajınız',
-                     'Anlıyorum; son olarak 930.000 TL diyebilirim.'):
+                     '[Kaynak 1]', '[İlanı gör]'):
             assert part in text, part
         assert 'Üst sınır' not in text and '955.000 TL' not in text
         assert 'Potansiyel kazanç' not in text and 'Hedef fiyat' not in text

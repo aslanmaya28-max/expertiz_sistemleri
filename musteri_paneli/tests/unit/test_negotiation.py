@@ -157,14 +157,3 @@ def test_zayif_benzer_ilan_gerekcesi_yok():
                    value=1_810_000)
     assert not any("başlıyor" in g for g in p["gerekceler"])
     assert p["kanitIlanlar"] and "başlıyor" not in p["saticiMesaji"] and "takas" in p["saticiMesaji"]
-
-
-def test_satici_olumsuz_donerse_ikinci_mesaj_son_teklifle():
-    # Kullanıcı isteği (04.12.2026): ilk mesaja olumsuz yanıt gelirse 2. mesaj; rakam son teklif.
-    p = _plan()
-    m2 = p["ikinciMesaj"]
-    assert f"{p['sonTeklif']:,}".replace(",", ".") + " TL" in m2
-    assert f"{p['acilisTeklifi']:,}".replace(",", ".") not in m2
-    assert "en üst rakam" in m2 and "ekspertiz" in m2
-    for kalip in ("kredi", "nakit", "Üst sınır"):
-        assert kalip not in m2

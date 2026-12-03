@@ -757,12 +757,6 @@ def build_pdf(report, ornek=False, indirim=None):
         text('Kopyalayıp ilan sahibine gönderin; rakam pazarlık planındaki açılış teklifinizdir.', size=8.5, color=MUTED)
         pdf.ln(1)
         panel('Mesajınız', plan['saticiMesaji'])
-        if plan.get('ikinciMesaj'):
-            pdf.ln(2)
-            text('Satıcı olumsuz cevap verirse bunu gönderin; rakam son teklifinizdir, bunun üstüne çıkmayın.',
-                 size=8.5, color=MUTED)
-            pdf.ln(1)
-            panel('2. mesajınız', plan['ikinciMesaj'])
 
     # Ayrıntılar ayracı (04.12.2026): ilk sayfalar karar için yeterli; buradan sonrası hesabın dayanaklarıdır.
     pdf.add_page()

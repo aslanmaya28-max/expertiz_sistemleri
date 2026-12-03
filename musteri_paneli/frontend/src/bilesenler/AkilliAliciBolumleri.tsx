@@ -221,11 +221,6 @@ export function AkilliAliciBolumleri({ sonuc, bolum = "hepsi" }: { sonuc: Valuat
           <h2 className="text-lg font-semibold text-metin-birincil"><Ikon ad="mesaj" />Satıcıya gönderilecek mesaj</h2>
           <p className="yb-seller-message-hint">Kopyalayıp ilan sahibine gönderin; rakam pazarlık planındaki açılış teklifinizdir.</p>
           <MesajBalonu metin={plan.saticiMesaji} />
-          {plan.ikinciMesaj && <>
-            <h3 className="yb-seller-second-title">Satıcı olumsuz cevap verirse: 2. mesaj</h3>
-            <p className="yb-seller-message-hint">Rakam son teklifinizdir; bunun üstüne çıkmayın.</p>
-            <MesajBalonu metin={plan.ikinciMesaj} />
-          </>}
         </section>
       )}
 

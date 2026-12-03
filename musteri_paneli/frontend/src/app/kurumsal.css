@@ -2240,7 +2240,6 @@ button:disabled {
 .yb-seller-bubble p { font-size: 15px; line-height: 1.7; color: var(--yb-ink); }
 .yb-seller-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .yb-seller-actions > * { min-height: 44px; display: inline-flex; align-items: center; padding-inline: 16px !important; font-size: 14px !important; }
-.yb-seller-second-title { margin-top: 24px; padding-top: 18px; border-top: 1px dashed var(--yb-fair-range); font-size: 15px; font-weight: 600; color: var(--yb-ink); }
 .yb-inflation-hint { margin-top: 8px; font-size: 13px; color: var(--yb-muted); }
 .yb-inflation-rates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; padding: 14px 6px; border-radius: 16px; background: var(--yb-mint-surface); border: 1px solid var(--yb-line); }
 .yb-inflation-rates > div { padding-inline: 12px; }

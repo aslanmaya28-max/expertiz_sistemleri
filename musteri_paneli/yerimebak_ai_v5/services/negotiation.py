@@ -97,16 +97,6 @@ def _evidence(reference: Dict[str, Any], price: float, year: Optional[int], limi
              "km": s.get("km"), "yil": s.get("year")} for s in samples[:limit]]
 
 
-def _ikinci_mesaj(son_teklif: float) -> str:
-    """Satıcı ilk mesaja olumsuz cevap verirse gönderilecek mesaj (04.12.2026).
-
-    Aynı samimi ton; rakam son teklif (masadan kalkma sınırı). Kredi/nakit lafı yok, baskı yok."""
-    return (f"Anlıyorum, aracınıza değer vermeniz çok normal. Sizi daha fazla uğraştırmak istemem; son olarak "
-            f"{_tl(son_teklif)} diyebilirim, benim çıkabileceğim en üst rakam bu. Uygun görürseniz bu hafta gelip "
-            f"aracı göreyim, ekspertizden sonra uzatmadan işi bitirelim. Olmazsa da hiç sorun değil, şimdiden "
-            f"hayırlı satışlar dilerim.")
-
-
 def _satici_mesaji(vehicle_title: str, year: Optional[int], km: Optional[int], acilis: float,
                    hasarli: bool = False) -> str:
     """Satıcıya gönderilecek mesaj: kullanıcının kendi yazdığı metin, birebir (04.12.2026).
@@ -235,7 +225,6 @@ def build_plan(
 
     mesaj = _satici_mesaji(vehicle_title, vehicle_year, vehicle_km, acilis,
                            hasarli=any((k.get("tutar") or 0) > 0 for k in kalemler))
-    ikinci_mesaj = _ikinci_mesaj(hedef)
 
     uyari = None
     if confidence_level == "dusuk":
@@ -262,7 +251,5 @@ def build_plan(
         "gerekceler": gerekceler[:4],
         "kanitIlanlar": kanitlar,
         "saticiMesaji": mesaj,
-        # Satıcı ilk teklife olumsuz dönerse (04.12.2026): son teklif rakamıyla ikinci mesaj.
-        "ikinciMesaj": ikinci_mesaj,
         "uyari": uyari,
     }
