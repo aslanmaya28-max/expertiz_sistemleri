@@ -460,3 +460,11 @@ def test_manuel_kayit_kaynak_dogrulamasindan_muaf_ama_baska_ilan_degil():
     sahte = {"url": "manuel://abc", "fiyat_tl": 1_800_000, "km": 30_000, "yil": 2024}   # _manual işareti yok
     assert wmr.verify(sahte, {}, v) == "kaynaklarda yok"
     assert wmr.verify({**sahte, "_manual": True}, {}, v) is None
+
+
+def test_manuel_kayit_adresi_otomatik_aracta_vites_sayilmaz():
+    # "manuel://" adresi ilan metni değildir; içindeki "manuel" otomatik araçta kaydı elemesin (04.12.2026).
+    kayit = {"url": "manuel://0123456789abcdef", "fiyat_tl": 1_500_000, "km": 30_000, "yil": 2024,
+             "paket": "1.0 EcoTSI Style", "beygir": None, "kondisyon": "bilinmiyor", "_manual": True}
+    assert wmr.verify(kayit, {}, ARONA) is None
+    assert wmr.verify({**kayit, "paket": "1.0 EcoTSI Style Manuel"}, {}, ARONA) == "vites uyumsuz"

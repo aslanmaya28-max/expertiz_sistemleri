@@ -418,15 +418,18 @@ def verify(listing: Dict[str, Any], sources: Dict[str, str], v: Dict[str, Any], 
     band = (km * 0.5 + 20_000) * km_band_scale if km is not None else 0
     if km is not None and l_km is not None and not (km - band <= l_km <= km + band):
         return "km uzak"
+    # Piyasa takibi kaydının adresi ("manuel://<iz>") ilan metni değildir: içindeki "manuel" kelimesi
+    # otomatik araçta her kaydı "vites uyumsuz" sayıyordu (04.12.2026, Seat Arona).
+    metin = f"{listing.get('paket') or ''} {'' if manual else url}"
     target = _displacements(f"{v.get('package') or ''} {v.get('model') or ''}")
-    found = _displacements(f"{listing.get('paket') or ''} {url}")
+    found = _displacements(metin)
     if target and found and not (target & found):
         return "motor uyumsuz"
-    aile = aile_uyumsuz(v, f"{listing.get('paket') or ''} {url}")
+    aile = aile_uyumsuz(v, metin)
     if aile:
         return aile
     target_hp = _int(v.get("hp"))
-    listing_hp = _int(listing.get("beygir")) or horsepower(f"{listing.get('paket') or ''} {url}")
+    listing_hp = _int(listing.get("beygir")) or horsepower(metin)
     if target_hp and listing_hp and abs(target_hp - listing_hp) > HP_TOLERANCE:
         return "beygir farklı"
     return None
