@@ -82,6 +82,16 @@ def _thousand(value):
     return int(round(value / step) * step)
 
 
+def _inflation_note(value):
+    """Eski kayıtlardaki 'tavsiye alım fiyatı' terimi rapor genelindeki 'son teklif fiyatı' ile değiştirilir."""
+    return str(value or '').replace('tavsiye alım fiyatına göre', 'son teklif fiyatına göre')
+
+
+def _purchase_split_label(value):
+    """Piyasa değerine göre alım farkı; ilan fiyatından edilen indirimle (beklenen kazanç) karışmasın."""
+    return 'Piyasa altı alım avantajı' if value >= 0 else 'Piyasa üstü alım farkı'
+
+
 def _final_offer(plan):
     """Son teklif fiyatı; eski kayıtlarda hedefFiyat."""
     value = plan.get('sonTeklif')
@@ -653,13 +663,19 @@ def build_pdf(report, ornek=False):
     market_position = (summary.get('piyasaKonumu') or {}).get('metin')
     if market_position:
         info_box(market_position, fill=LIGHT, accent=BRAND, text_color=BAND, bold=True)
+    # Enflasyon bölümüne merak uyandıran tek satırlık ön izleme.
+    one_year = ((report.get('getiri') or {}).get('birYil') or {}).get('tahminiDeger')
+    if isinstance(one_year, (int, float)) and one_year > 0:
+        text(f'1 yıl sonra tahmini piyasa değeri: {_money(one_year)} (ayrıntı: Enflasyona göre kazanç tahmini)',
+             True, 9.5, BAND)
 
     # Özet: Piyasaya göre fiyatı ve Adil fiyat satırları kalkar; CTA "En önemli riskler" altına gelir.
     cta_drawn = False
+    top_risks = [risk for risk in (summary or {}).get('riskler') or [] if not legacy_comparable_warning(risk)]
     if summary:
         heading('Özet')
         for key, label, value in (
-            ('riskler', 'En önemli riskler', [risk for risk in summary.get('riskler') or [] if not legacy_comparable_warning(risk)]),
+            ('riskler', 'En önemli risk' if len(top_risks) == 1 else 'En önemli riskler', top_risks),
             ('gerekceler', 'Pazarlık gerekçeleri', summary.get('pazarlikGerekceleri') or []),
             ('simdi', 'Şimdi ne yapmalı?', summary.get('simdiNeYapmali')),
         ):
@@ -742,7 +758,7 @@ def build_pdf(report, ornek=False):
                 kazanc += f' ({_pct(horizon.get("getiriYuzde"))})'
             ayrim = None
             if horizon.get('alimKazanciTl') is not None and horizon.get('enflasyonKazanciTl') is not None:
-                ayrim = (f'Uygun alım {isaretli(horizon["alimKazanciTl"])} · '
+                ayrim = (f'{_purchase_split_label(horizon["alimKazanciTl"])} {isaretli(horizon["alimKazanciTl"])} · '
                          f'Değer artışı {isaretli(horizon["enflasyonKazanciTl"])}')
             cards([(f'{label} tahmini değer:', _money(horizon.get('tahminiDeger'))),
                    (f'{label} sağladığı kazanç:', kazanc)], note=ayrim, sizes=[15, 13],
@@ -750,7 +766,7 @@ def build_pdf(report, ornek=False):
         tarih = str(projection.get('gecerlilikTarihi') or '').split('T')[0]
         tarih = '.'.join(reversed(tarih.split('-'))) if tarih.count('-') == 2 else tarih
         note = ' · '.join(str(v) for v in (projection.get('kaynak'), tarih) if v)
-        text(((note + '. ') if note else '') + str(projection.get('aciklama') or ''), size=8.5, color=MUTED)
+        text(((note + '. ') if note else '') + _inflation_note(projection.get('aciklama')), size=8.5, color=MUTED)
 
     # Riskler ve şikâyetler
     risks = report.get('modelRiskleri') or {}
@@ -796,11 +812,12 @@ def build_pdf(report, ornek=False):
             bullet(question, index)
 
     # 8. Değer kaybı
-    heading('Değer kaybı tablosu')
     loss_items = valuation.get('kalemler') or []
     loss_total = valuation.get('toplamDegerKaybiTutar')
     if loss_total is None:
         loss_total = sum(k.get('tutar') or 0 for k in loss_items if isinstance(k.get('tutar'), (int, float)))
+    # Tablo yoksa başlık "tablosu" demez.
+    heading('Değer kaybı tablosu' if loss_total else 'Değer kaybı analizi')
     if not loss_total:
         info_box(ZERO_LOSS_TEXT, fill=LIGHT, accent=BRAND, text_color=INK)
     else:
@@ -844,7 +861,7 @@ def build_pdf(report, ornek=False):
     fair = valuation.get('adilFiyatAraligi') or {}
     cards([
         ('Adil fiyat aralığı', _money(fair.get('min'))+' -\n'+_money(fair.get('max'))),
-        ('Tavsiye alım fiyatı', _money(valuation.get('tavsiyeFiyat'))),
+        ('Son teklif fiyatı', _money(_final_offer(plan or {}) or valuation.get('tavsiyeFiyat'))),
         ('Hasarsız piyasa değeri', _money(_thousand(valuation.get('temizPiyasaDegeri')))),
     ], sizes=[11.5, 14, 14])
 
@@ -875,28 +892,22 @@ def build_pdf(report, ornek=False):
         url = sample.get('url')
         return ('[İlanı gör]', url) if _is_web_url(url) else '—'
 
+    # Paket/Vites hiçbir ilanda yoksa sütun gösterilmez: boş "—" sütunu "sistem bulamamış" izlenimi verir.
+    columns = [('Site', 2.1, 'LEFT', lambda s: s.get('site') or 'Kaynak'),
+               ('Yıl', 0.9, 'CENTER', lambda s: str(s.get('yil') or '—')),
+               ('Km', 1.35, 'RIGHT', lambda s: _num(s.get('km')))]
+    if any(s.get('paket') for s in samples):
+        columns.append(('Paket', 1.95, 'LEFT', lambda s: str(s.get('paket') or '—')))
+    if any(s.get('vites') for s in samples):
+        columns.append(('Vites', 1.35, 'LEFT', lambda s: str(s.get('vites') or '—')))
+    columns.append(('Fiyat', 1.85, 'RIGHT', lambda s: _money(s.get('fiyat'))))
     if any(s.get('duzeltilmisFiyat') for s in samples):
-        table(
-            ('Site', 'Yıl', 'Km', 'Paket', 'Vites', 'Fiyat', 'Bu araca göre', 'İlan'),
-            [(sample.get('site') or 'Kaynak', str(sample.get('yil') or '—'), _num(sample.get('km')),
-              str(sample.get('paket') or '—'), str(sample.get('vites') or '—'),
-              _money(sample.get('fiyat')), _money(sample.get('duzeltilmisFiyat')), _listing_cell(sample))
-             for sample in samples],
-            (2.1, 0.9, 1.35, 1.95, 1.35, 1.85, 1.95, 1.35),
-            ('LEFT', 'CENTER', 'RIGHT', 'LEFT', 'LEFT', 'RIGHT', 'RIGHT', 'CENTER'),
-            font_size=7.5, padding=1.5, line_height=4.2,
-        )
-    else:
-        table(
-            ('Site', 'Yıl', 'Km', 'Paket', 'Vites', 'Fiyat', 'İlan'),
-            [(sample.get('site') or 'Kaynak', str(sample.get('yil') or '—'), _num(sample.get('km')),
-              str(sample.get('paket') or '—'), str(sample.get('vites') or '—'),
-              _money(sample.get('fiyat')), _listing_cell(sample))
-             for sample in samples],
-            (2.4, 1.0, 1.5, 2.3, 1.5, 2.1, 1.5),
-            ('LEFT', 'CENTER', 'RIGHT', 'LEFT', 'LEFT', 'RIGHT', 'CENTER'),
-            font_size=8, padding=1.6, line_height=4.4,
-        )
+        columns.append(('Bu araca göre', 1.95, 'RIGHT', lambda s: _money(s.get('duzeltilmisFiyat'))))
+    columns.append(('İlan', 1.35, 'CENTER', _listing_cell))
+    dense = len(columns) > 6
+    table(tuple(c[0] for c in columns), [tuple(c[3](sample) for c in columns) for sample in samples],
+          tuple(c[1] for c in columns), tuple(c[2] for c in columns),
+          font_size=7.5 if dense else 8, padding=1.5 if dense else 1.6, line_height=4.2 if dense else 4.4)
     for warning in market.get('uyarilar') or []:
         if legacy_comparable_warning(warning):
             continue

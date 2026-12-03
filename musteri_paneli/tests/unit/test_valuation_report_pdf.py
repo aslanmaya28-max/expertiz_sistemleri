@@ -140,7 +140,7 @@ def test_pdf_eski_kayit_ust_sinir_gizli_sifir_kayip_ve_vektorel_muhur():
         for seal_part in ('YERİMEBAK', 'DEĞERLEME', 'YD 2026-000003', '08.11.2026', 'YD-TEST-0003', 'DİJİTAL DOĞRULAMA'):
             assert seal_part in last_page_text, seal_part
         # CTA En önemli riskler altında, Değer kaybı tablosundan önce
-        assert full_text.index('En önemli riskler') < full_text.index('Bu aracı YerimeBak ile yerinde inceletin') < full_text.index('Pazarlık planı')
+        assert full_text.index('En önemli risk') < full_text.index('Bu aracı YerimeBak ile yerinde inceletin') < full_text.index('Pazarlık planı')
 
 
 def test_pdf_piyasa_degeri_yedegi_yuvarli_ve_bos_gerekce_basligi_yok():
@@ -176,3 +176,23 @@ def test_gercek_raporda_marka_filigrani_gorsel_ve_metne_karismaz():
         text = '\n'.join(page.extract_text() or '' for page in document.pages)
     assert 'YERİMEBAK DEĞERLEME' not in text  # metin değil görsel
     assert 'Kullanıcıların en sık şikâyet ettiği konular' in text and 'ÖRNEK\nÖ' not in text
+
+
+def test_pdf_geri_bildirim_terimleri_ve_bos_paket_vites_sutunu():
+    """Tek risk tekil başlık; 1 yıl ön izleme; son teklif terimi; piyasa altı alım avantajı; boş Paket/Vites gizli."""
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    report = json.loads((root/'frontend/public/ornek-rapor/degerleme.json').read_text(encoding='utf-8-sig'))
+    report['getiri']['aciklama'] = 'Eski kayıt: getiri, tavsiye alım fiyatına göre beklenen değer artışıdır.'
+    with pdfplumber.open(io.BytesIO(build_pdf(report, ornek=True))) as document:
+        text = '\n'.join(page.extract_text() or '' for page in document.pages)
+        first = document.pages[0].extract_text() or ''
+    assert 'En önemli risk\n' in text and 'En önemli riskler' not in text
+    assert '1 yıl sonra tahmini piyasa değeri: 1.940.000 TL' in first
+    assert 'Tavsiye alım fiyatı' not in text and 'tavsiye alım fiyatına göre' not in text
+    assert 'Son teklif fiyatı' in text.split('Fiyat ayrıntıları')[1]
+    assert 'Piyasa altı alım avantajı +60.000 TL' in text and 'Uygun alım' not in text
+    assert 'Değer kaybı analizi' in text and 'Değer kaybı tablosu' not in text
+    table_header = text.split('Benzer ilanlar')[-1]
+    assert 'Paket' not in table_header and 'Vites' not in table_header

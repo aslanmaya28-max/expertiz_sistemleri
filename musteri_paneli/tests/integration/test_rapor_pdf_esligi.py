@@ -25,8 +25,8 @@ def _tl(value):
     return format(value, ",.0f").replace(",", ".") + " TL"
 
 
-def _kart_tutarlari(document, etiket):
-    """Belgenin başka yerindeki aynı tutar yanlış olumlu sonuç vermesin."""
+def _kart_tutarlari(document, etiket, adet=1):
+    """Belgenin başka yerindeki aynı tutar yanlış olumlu sonuç vermesin. Aynı etiketli kartlar aynı tutarı taşır."""
     bulunan = []
     for page in document.pages:
         for match in page.search(re.escape(etiket)):
@@ -43,7 +43,8 @@ def _kart_tutarlari(document, etiket):
             kutu = min(kutular, key=lambda r: r["width"] * r["height"])
             metin = page.crop((kutu["x0"], kutu["top"], kutu["x1"], kutu["bottom"])).extract_text() or ""
             bulunan.append(re.findall(r"\d[\d.]*\s+TL", _normal(metin)))
-    assert len(bulunan) == 1, f"{etiket}: tek fiyat kartı bekleniyordu, bulunan={bulunan}"
+    assert len(bulunan) == adet, f"{etiket}: {adet} fiyat kartı bekleniyordu, bulunan={bulunan}"
+    assert all(b == bulunan[0] for b in bulunan), f"{etiket}: kartlar farklı tutar gösteriyor: {bulunan}"
     return bulunan[0]
 
 
@@ -72,13 +73,16 @@ def test_pdf_ana_tutarlar_ilgili_kart_ve_etikette_api_ile_ayni(pdf_raporu):
         "İlan fiyatı": [rapor["arac"]["ilanFiyati"]],
         "YerimeBak piyasa değeri": [piyasa_degeri],
         "Adil fiyat aralığı": [adil["min"], adil["max"]],
-        "Tavsiye alım fiyatı": [degerleme["tavsiyeFiyat"]],
         "Hasarsız piyasa değeri": [degerleme["temizPiyasaDegeri"]],
         "Açılış teklifi": [plan["acilisTeklifi"]],
         "Son teklif fiyatı": [son_teklif],
     }
+    # "Son teklif fiyatı" pazarlık planında ve Fiyat ayrıntılarında (eski "Tavsiye alım fiyatı") aynı tutarla görünür.
+    assert degerleme["tavsiyeFiyat"] == son_teklif
+    assert "Tavsiye alım fiyatı" not in metin
     for etiket, tutarlar in kartlar.items():
-        assert _kart_tutarlari(document, etiket) == [_tl(tutar) for tutar in tutarlar], etiket
+        adet = 2 if etiket == "Son teklif fiyatı" else 1
+        assert _kart_tutarlari(document, etiket, adet) == [_tl(tutar) for tutar in tutarlar], etiket
     assert re.search(r"Ortalama(?: \(bu araca göre\))?: "
                      + re.escape(_tl(rapor["piyasa"]["ortalama"])) + r"\b", metin), metin
     assert "Üst sınır:" not in metin

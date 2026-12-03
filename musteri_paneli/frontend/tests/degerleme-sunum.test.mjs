@@ -168,7 +168,7 @@ test('karar verisi müşteriye gösterilmez; fiyatlar ve küçük emsal notu kor
     const original = JSON.stringify(sonuc);
     const html = render(DegerlemeSonucu, sonuc);
     for (const hidden of ['EK DOĞRULAMA', 'YALNIZ ADMIN', 'Hesaplanan eğilim', 'Veri güveni']) assert.ok(!html.includes(hidden));
-    assert.ok(html.includes('Tavsiye alım fiyatı'));
+    assert.ok(html.includes('Son teklif fiyatı') && !html.includes('Tavsiye alım fiyatı'));
     assert.equal(html.includes("5&#x27;ten az olduğu için fiyatlar yön göstericidir."), [3, 4].includes(count));
     assert.equal(html.includes(legacyWarning), ![3, 4].includes(count));
     assert.ok(html.includes('Fiyat aralığı geniş; ilanları karşılaştırın.'));
@@ -282,4 +282,19 @@ test('piyasa değeri yedeği aiDegeri, ham hasarsız değer sunucu adımıyla yu
   assert.equal(piyasaDegeriHesapla({ temizPiyasaDegeri: 1808796, toplamDegerKaybiTutar: 0 }), 1810000);
   assert.equal(bineYuvarla(1808796), 1810000);
   assert.equal(bineYuvarla(812345), 812000);
+});
+
+test('geri bildirim: tekil risk başlığı, 1 yıl ön izleme, alım avantajı etiketi, boş paket/vites sütunu gizli', () => {
+  const ornek = JSON.parse(readFileSync(resolve(here, '../public/ornek-rapor/degerleme.json'), 'utf8'));
+  ornek.getiri.aciklama = 'getiri, tavsiye alım fiyatına göre beklenen değer artışıdır.';
+  const html = render(DegerlemeSonucu, ornek);
+  assert.ok(html.includes('En önemli risk<') && !html.includes('En önemli riskler'));
+  assert.ok(html.includes('1 yıl sonra tahmini piyasa değeri'));
+  assert.ok(html.includes('Piyasa altı alım avantajı') && !html.includes('Uygun alım'));
+  assert.ok(html.includes('son teklif fiyatına göre') && !html.includes('tavsiye alım fiyatına göre'));
+  const tablo = (h) => h.slice(h.indexOf('yb-comparable-table'), h.indexOf('</table>', h.indexOf('yb-comparable-table')));
+  assert.ok(!tablo(html).includes('>Paket<') && !tablo(html).includes('>Vites<'));
+  const dolu = { ...ornek, piyasa: { ...ornek.piyasa, kaynaklar: ornek.piyasa.kaynaklar.map((k, i) => (i ? k : { ...k, paket: 'Premium' })) } };
+  const html2 = render(DegerlemeSonucu, dolu);
+  assert.ok(tablo(html2).includes('>Paket<') && !tablo(html2).includes('>Vites<'));
 });

@@ -554,7 +554,7 @@ def inflation_projection(ai_value: float, purchase_price: float) -> Optional[Dic
         "birYil": horizon(12),
         "aciklama": (
             "Tahmini değer, aracın bugünkü bulgu düzeltmeli değerinin aylık araç enflasyonu ile "
-            "büyütülmesiyle hesaplanır; getiri, tavsiye alım fiyatına göre beklenen değer artışıdır. "
+            "büyütülmesiyle hesaplanır; getiri, son teklif fiyatına göre beklenen değer artışıdır. "
             "Piyasa koşullarına göre değişebilir, yatırım tavsiyesi değildir."
         ),
     }

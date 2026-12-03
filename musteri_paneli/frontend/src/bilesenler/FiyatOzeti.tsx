@@ -45,6 +45,12 @@ export default function FiyatOzeti({ sonuc }: { sonuc: ValuationResult }) {
       {ozet?.piyasaKonumu?.metin && (
         <p className="yb-market-position-note">{ozet.piyasaKonumu.metin}</p>
       )}
+      {(sonuc.getiri?.birYil?.tahminiDeger ?? 0) > 0 && (
+        <p className="yb-one-year-preview">
+          1 yıl sonra tahmini piyasa değeri: <strong>{tl(sonuc.getiri?.birYil?.tahminiDeger)}</strong>{" "}
+          <a href="#enflasyon">(ayrıntı: Enflasyona göre kazanç tahmini)</a>
+        </p>
+      )}
     </div>
   );
 }
@@ -67,8 +73,8 @@ export function FiyatAyrintilari({ sonuc }: { sonuc: ValuationResult }) {
           <dd>{tl(range?.min)} – {tl(range?.max)}</dd>
         </div>
         <div>
-          <dt>Tavsiye alım fiyatı</dt>
-          <dd data-price="target">{tl(degerleme.tavsiyeFiyat)}</dd>
+          <dt>Son teklif fiyatı</dt>
+          <dd data-price="target">{tl(sonuc.pazarlikPlani?.sonTeklif ?? sonuc.pazarlikPlani?.hedefFiyat ?? degerleme.tavsiyeFiyat)}</dd>
         </div>
         <div>
           <dt>Hasarsız piyasa değeri</dt>

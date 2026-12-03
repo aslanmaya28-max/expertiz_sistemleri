@@ -126,7 +126,9 @@ parça veya sorun ekleme.
 Her risk ve şikâyete uzmanDegerlendirmesi ekle: alıcıyı gereksiz korkutmadan bir oto ekspertiz
 uzmanının tek cümlelik yorumu. etiket yalnız normal (bu motor/şanzıman tipinin doğal karakteristiği,
 arıza değil; ör. 3 silindirli motorda rölanti titreşimi), kontrol (bakım/servis kaydıyla doğrulanmalı)
-veya onemli (masraflı, mutlaka ekspertizde baktırılmalı). Emin değilsen kontrol yaz.
+veya onemli (masraflı, mutlaka ekspertizde baktırılmalı). Emin değilsen kontrol yaz. normal yalnız
+mekanik/fiziksel tasarımdan gelen özellikler içindir; yazılım, multimedya, ekran, Bluetooth/Android Auto/CarPlay
+bağlantısı ve elektronik aksaklıklar karakteristik değildir, bunlara kontrol yaz.
 """
 
 
@@ -148,7 +150,9 @@ orta; trim, far buğusu, multimedya düşük).
 Her risk ve şikâyete uzmanDegerlendirmesi ekle: alıcıyı gereksiz korkutmadan bir oto ekspertiz
 uzmanının tek cümlelik yorumu. etiket yalnız normal (bu motor/şanzıman tipinin doğal karakteristiği,
 arıza değil; ör. 3 silindirli motorda rölanti titreşimi), kontrol (bakım/servis kaydıyla doğrulanmalı)
-veya onemli (masraflı, mutlaka ekspertizde baktırılmalı). Emin değilsen kontrol yaz.
+veya onemli (masraflı, mutlaka ekspertizde baktırılmalı). Emin değilsen kontrol yaz. normal yalnız
+mekanik/fiziksel tasarımdan gelen özellikler içindir; yazılım, multimedya, ekran, Bluetooth/Android Auto/CarPlay
+bağlantısı ve elektronik aksaklıklar karakteristik değildir, bunlara kontrol yaz.
 """
 
 
@@ -171,10 +175,14 @@ def _cache_key(vehicle):
     # v6: 029 kaynak güveni (resmî kayıt yüksek, iki bağımsız kapsamlı kaynak orta); eski kayıt devralınmaz
     # v7: belgeli pazar adları ve risk başına bağımsız iki kaynak istemi.
     # v8: uzmanDegerlendirmesi (etiket + tek cümle; 3 Aralık 2026 müşteri geri bildirimi).
-    return "vehicle-risk:v8:" + hashlib.sha256(json.dumps(values).encode()).hexdigest()
+    return "vehicle-risk:v9:" + hashlib.sha256(json.dumps(values).encode()).hexdigest()
 
 
 _UZMAN_ETIKETLERI = ("normal", "kontrol", "onemli")
+
+
+_ELEKTRONIK_IPUCU = re.compile(r"yazılım|multimedya|ekran|bluetooth|android auto|carplay|bağlantı|navigasyon|"
+                              r"sensör|elektronik|uygulama", re.IGNORECASE)
 
 
 def _uzman(item, onem=None):
@@ -187,6 +195,10 @@ def _uzman(item, onem=None):
     if etiket not in _UZMAN_ETIKETLERI or not metin:
         return None
     if onem == "yuksek" and etiket == "normal":
+        etiket = "kontrol"
+    # Yazılım/bağlantı/elektronik aksaklık "aracın karakteristiği" değildir (03.12.2026 geri bildirimi).
+    if etiket == "normal" and (item.get("kategori") == "elektronik" or _ELEKTRONIK_IPUCU.search(
+            " ".join(str(item.get(k) or "") for k in ("baslik", "aciklama")))):
         etiket = "kontrol"
     return {"etiket": etiket, "metin": metin[:240]}
 

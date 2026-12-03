@@ -68,7 +68,7 @@ def test_saved_snapshot_retry_ownership_pdf_and_verification(client, admin_token
     import pdfplumber
     with pdfplumber.open(io.BytesIO(pdf.content)) as document:
         pdf_text = '\n'.join(page.extract_text() for page in document.pages)
-    for required in ('Araç değerleme raporu', 'Özet', 'Değer kaybı tablosu',
+    for required in ('Araç değerleme raporu', 'Özet', 'Değer kaybı',
                      'Bilgi kaynakları', identity['verification_code'],
                      'uzman incelemesi değildir.'):
         assert required in pdf_text

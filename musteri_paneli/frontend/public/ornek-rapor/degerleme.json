@@ -120,7 +120,7 @@
    "alimKazanciTl": 60000,
    "enflasyonYuzde": 7.2
   },
-  "aciklama": "Tahmini değer, aracın bugünkü bulgu düzeltmeli değerinin aylık araç enflasyonu ile büyütülmesiyle hesaplanır; getiri, tavsiye alım fiyatına göre beklenen değer artışıdır. Piyasa koşullarına göre değişebilir, yatırım tavsiyesi değildir."
+  "aciklama": "Tahmini değer, aracın bugünkü bulgu düzeltmeli değerinin aylık araç enflasyonu ile büyütülmesiyle hesaplanır; getiri, son teklif fiyatına göre beklenen değer artışıdır. Piyasa koşullarına göre değişebilir, yatırım tavsiyesi değildir."
  },
  "ozet": {
   "riskler": [
@@ -237,8 +237,8 @@
    ],
    "kaynakSayisi": 2,
    "uzmanDegerlendirmesi": {
-    "etiket": "normal",
-    "metin": "Telefon modeli ve yazılım sürümüne bağlı yaygın bir uyumluluk sorunudur; test sürüşünde kendi telefonunuzla bağlantıyı deneyin."
+    "etiket": "kontrol",
+    "metin": "Çoğunlukla telefon ve multimedya yazılım sürümüne bağlıdır; test sürüşünde kendi telefonunuzla bağlantıyı deneyin, servis kayıtlarında yazılım güncellemesini sorun."
    }
   },
   {

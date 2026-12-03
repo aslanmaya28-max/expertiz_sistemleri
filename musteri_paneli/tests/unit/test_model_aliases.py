@@ -137,7 +137,7 @@ def test_search_payload_uses_alias_and_independent_evidence_without_extra_calls(
 
 def test_v7_cache_does_not_share_alias_eligibility_at_cross_year_boundary():
     cross = {**VEHICLE, 'model': 'Egea Cross', 'engine': '1.6 Multijet', 'package': ''}
-    assert vr._cache_key(cross).startswith('vehicle-risk:v8:')
+    assert vr._cache_key(cross).startswith('vehicle-risk:v9:')
     assert vr._cache_key({**cross, 'year': 2020}) != vr._cache_key({**cross, 'year': 2021})
 
 
@@ -145,3 +145,14 @@ def test_default_smoke_selects_all_five_vehicles():
     from tools.risk_evidence_smoke import selected_vehicles
     assert [v['model'] for v in selected_vehicles()] == ['Formentor', 'Egea', 'Focus', 'Golf', 'Egea Cross']
     assert [v['model'] for v in selected_vehicles(technical_pair=True)] == ['Focus', 'Golf']
+
+
+def test_uzman_normal_etiketi_yazilim_ve_baglanti_sorunlarina_verilmez():
+    """'Normal karakteristik' yalnız mekanik/fiziksel tasarım içindir; yazılım/bağlantı aksaklığı kontrol olur."""
+    def etiket(**item):
+        item['uzmanDegerlendirmesi'] = {'etiket': 'normal', 'metin': 'Yorum.'}
+        return vr._uzman(item)['etiket']
+    assert etiket(baslik='Kablosuz Android Auto bağlantı sorunları', kategori='diger') == 'kontrol'
+    assert etiket(baslik='Multimedya ekran donması', kategori='diger') == 'kontrol'
+    assert etiket(baslik='Park sensörü uyarısı', kategori='elektronik') == 'kontrol'
+    assert etiket(baslik='Rölantide titreşim', kategori='motor', aciklama='3 silindirli motor') == 'normal'

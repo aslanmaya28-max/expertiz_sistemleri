@@ -43,6 +43,10 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
     }
   }
   const duzeltilmisVar = benzerIlanlar.some((k) => k.duzeltilmisFiyat != null);
+  // Paket/Vites hiçbir ilanda yoksa sütun gösterilmez ("sistem bulamamış" izlenimi vermesin).
+  const paketVar = benzerIlanlar.some((k) => k.paket);
+  const vitesVar = benzerIlanlar.some((k) => k.vites);
+  const onemliRiskler = (ozet?.riskler || []).filter((r) => !eskiEmsalUyarisi(r));
 
   return (
     <div className="yb-valuation mt-8">
@@ -50,8 +54,8 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
       <FiyatOzeti sonuc={sonuc} />
       {ozet && (
         <section className="yb-report-card yb-summary-risks" aria-label="Özet">
-          <h2><Ikon ad="uyari" />En önemli riskler</h2>
-          <ul className="list-disc space-y-1 pl-5">{ozet.riskler.filter((r) => !eskiEmsalUyarisi(r)).map((r) => <li key={r}>{r}</li>)}</ul>
+          <h2><Ikon ad="uyari" />{onemliRiskler.length === 1 ? "En önemli risk" : "En önemli riskler"}</h2>
+          <ul className="list-disc space-y-1 pl-5">{onemliRiskler.map((r) => <li key={r}>{r}</li>)}</ul>
         </section>
       )}
       <SonrakiAdim sonuc={sonuc} />
@@ -146,8 +150,8 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
                   <th className="py-2 pr-2">Site</th>
                   <th className="py-2 px-2 text-center">Yıl</th>
                   <th className="py-2 px-2 text-right">Km</th>
-                  <th className="py-2 px-2">Paket</th>
-                  <th className="py-2 px-2">Vites</th>
+                  {paketVar && <th className="py-2 px-2">Paket</th>}
+                  {vitesVar && <th className="py-2 px-2">Vites</th>}
                   <th className="py-2 px-2 text-right">Fiyat</th>
                   {duzeltilmisVar && <th className="py-2 px-2 text-right">Bu araca göre</th>}
                   <th className="py-2 pl-2 text-center">İlan</th>
@@ -161,8 +165,8 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
                       <td className="py-2 pr-2 text-metin-birincil">{k.site || "Kaynak"}</td>
                       <td className="py-2 px-2 text-center text-metin-ikincil">{k.yil ?? "—"}</td>
                       <td className="py-2 px-2 text-right text-metin-ikincil">{k.km == null ? "—" : new Intl.NumberFormat("tr-TR").format(k.km)}</td>
-                      <td className="py-2 px-2 text-metin-ikincil">{k.paket || "—"}</td>
-                      <td className="py-2 px-2 text-metin-ikincil">{k.vites || "—"}</td>
+                      {paketVar && <td className="py-2 px-2 text-metin-ikincil">{k.paket || "—"}</td>}
+                      {vitesVar && <td className="py-2 px-2 text-metin-ikincil">{k.vites || "—"}</td>}
                       <td className="py-2 px-2 text-right font-medium text-metin-birincil">{tl(k.fiyat)}</td>
                       {duzeltilmisVar && <td className="py-2 px-2 text-right font-medium text-metin-birincil">{tl(k.duzeltilmisFiyat)}</td>}
                       <td className="py-2 pl-2 text-center">
@@ -214,7 +218,7 @@ function GetiriKarti({ getiri }: { getiri: Getiri }) {
   const altiAylik = getiri.altiAylikEnflasyonYuzde ?? Math.round(((1 + aylik / 100) ** 6 - 1) * 1000) / 10;
   const isaretli = (n: number) => (n >= 0 ? "+" : "−") + tl(Math.abs(n));
   return (
-    <section className="yb-report-card yb-inflation" aria-label="Enflasyona göre kazanç tahmini">
+    <section id="enflasyon" className="yb-report-card yb-inflation" aria-label="Enflasyona göre kazanç tahmini">
       <h2><Ikon ad="yukselis" />Enflasyona göre kazanç tahmini</h2>
       <p className="yb-inflation-hint">Aracı son teklif fiyatınızdan ({tl(getiri.alisFiyati)}) alırsanız araç enflasyonuna göre tahmini değeri ve kazancınız.</p>
       <dl className="yb-inflation-rates">
@@ -233,13 +237,13 @@ function GetiriKarti({ getiri }: { getiri: Getiri }) {
               </dd></div>
             </dl>
             {h.alimKazanciTl != null && h.enflasyonKazanciTl != null && (
-              <p className="yb-inflation-split">Uygun alım {isaretli(h.alimKazanciTl)} · Değer artışı {isaretli(h.enflasyonKazanciTl)}</p>
+              <p className="yb-inflation-split">{h.alimKazanciTl >= 0 ? "Piyasa altı alım avantajı" : "Piyasa üstü alım farkı"} {isaretli(h.alimKazanciTl)} · Değer artışı {isaretli(h.enflasyonKazanciTl)}</p>
             )}
           </div>
         ))}
       </div>
       <p className="yb-inflation-note">
-        {[getiri.kaynak, getiri.gecerlilikTarihi?.split("T")[0].split("-").reverse().join(".")].filter(Boolean).join(" · ")}{getiri.kaynak || getiri.gecerlilikTarihi ? ". " : ""}{getiri.aciklama}
+        {[getiri.kaynak, getiri.gecerlilikTarihi?.split("T")[0].split("-").reverse().join(".")].filter(Boolean).join(" · ")}{getiri.kaynak || getiri.gecerlilikTarihi ? ". " : ""}{getiri.aciklama?.replace("tavsiye alım fiyatına göre", "son teklif fiyatına göre")}
       </p>
     </section>
   );
