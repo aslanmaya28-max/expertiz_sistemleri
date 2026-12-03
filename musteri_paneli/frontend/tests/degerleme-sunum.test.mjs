@@ -274,3 +274,12 @@ test('ilan ve hesaplanan değer ölçeğin uçlarından dışarı taşmaz', () =
     assert.ok(html.includes('Adil fiyat ölçeği'));
   }
 });
+
+test('piyasa değeri yedeği aiDegeri, ham hasarsız değer sunucu adımıyla yuvarlanır', () => {
+  const { piyasaDegeriHesapla, bineYuvarla } = load('bilesenler/FiyatOzeti.tsx');
+  assert.equal(piyasaDegeriHesapla({ aiDegeri: 1810000, temizPiyasaDegeri: 1808796, toplamDegerKaybiTutar: 0 }), 1810000);
+  assert.equal(piyasaDegeriHesapla({ piyasaDegeri: 1700000, aiDegeri: 1810000 }), 1700000);
+  assert.equal(piyasaDegeriHesapla({ temizPiyasaDegeri: 1808796, toplamDegerKaybiTutar: 0 }), 1810000);
+  assert.equal(bineYuvarla(1808796), 1810000);
+  assert.equal(bineYuvarla(812345), 812000);
+});

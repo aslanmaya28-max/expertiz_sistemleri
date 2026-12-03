@@ -141,3 +141,38 @@ def test_pdf_eski_kayit_ust_sinir_gizli_sifir_kayip_ve_vektorel_muhur():
             assert seal_part in last_page_text, seal_part
         # CTA En önemli riskler altında, Değer kaybı tablosundan önce
         assert full_text.index('En önemli riskler') < full_text.index('Bu aracı YerimeBak ile yerinde inceletin') < full_text.index('Pazarlık planı')
+
+
+def test_pdf_piyasa_degeri_yedegi_yuvarli_ve_bos_gerekce_basligi_yok():
+    """Eski kayıtta piyasa değeri aiDegeri'den gelir; ham hasarsız değer yuvarlanır; boş gerekçe başlığı çizilmez."""
+    report = {
+        'arac': {'marka': 'Skoda', 'model': 'Kamiq', 'yil': 2025, 'km': 18000, 'ilanFiyati': 1795000},
+        'karar': {'sonuc': 'AL', 'guvenSeviyesi': 'dusuk'},
+        'degerleme': {'aiDegeri': 1810000, 'temizPiyasaDegeri': 1808796, 'toplamDegerKaybiTutar': 0,
+                      'tavsiyeFiyat': 1750000, 'adilFiyatAraligi': {'min': 1645000, 'max': 1970000}, 'kalemler': []},
+        'piyasa': {'emsalSayisi': 4, 'kaynaklar': []},
+        'ozet': {'riskler': ['Beyanı doğrulayın.'], 'pazarlikGerekceleri': [], 'simdiNeYapmali': 'Ekspertiz yaptırın.'},
+        'pazarlikPlani': {'acilisTeklifi': 1705000, 'hedefFiyat': 1750000, 'sonTeklif': 1750000,
+                          'adimlar': ['1.705.000 TL ile açın.'], 'gerekceler': []},
+        'rapor': {'id': 'eski-2', 'report_no': 'YD 2026-000004', 'created_at': '2026-11-08T10:00:00+00:00',
+                  'verification_code': 'YD-TEST-0004'},
+    }
+    with pdfplumber.open(io.BytesIO(build_pdf(report))) as document:
+        text = '\n'.join(page.extract_text() or '' for page in document.pages)
+    assert '1.808.796' not in text and '1.809.000' not in text
+    assert text.count('1.810.000 TL') >= 2  # piyasa değeri kartı + hasarsız değer
+    assert 'Belirtilmedi' not in text and 'Pazarlık gerekçeleri' not in text and 'Gerekçeler' not in text
+
+
+def test_gercek_raporda_marka_filigrani_gorsel_ve_metne_karismaz():
+    """Gerçek raporda her sayfada "YERİMEBAK DEĞERLEME" filigranı görseldir; metin çıkarımı bozulmaz."""
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    report = json.loads((root/'frontend/public/ornek-rapor/degerleme.json').read_text(encoding='utf-8-sig'))
+    with pdfplumber.open(io.BytesIO(build_pdf(report))) as document:
+        for page in document.pages:
+            assert page.images, 'her sayfada filigran görseli olmalı'
+        text = '\n'.join(page.extract_text() or '' for page in document.pages)
+    assert 'YERİMEBAK DEĞERLEME' not in text  # metin değil görsel
+    assert 'Kullanıcıların en sık şikâyet ettiği konular' in text and 'ÖRNEK\nÖ' not in text

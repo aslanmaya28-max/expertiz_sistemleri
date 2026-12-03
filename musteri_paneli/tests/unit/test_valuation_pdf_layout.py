@@ -53,7 +53,7 @@ def test_cover_has_logo_and_two_large_price_cards_without_decision():
         assert 'Adil fiyat aralığı' not in text
         words = first.extract_words(extra_attrs=['size'])
         prices = [next(word for word in words if word['text'] == price and word['size'] >= 12)
-                  for price in ('2.200.000', '2.035.190')]
+                  for price in ('2.200.000', '2.035.000')]  # ham 2.035.190 aiDegeri adımıyla yuvarlanır
         assert max(word['top'] for word in prices)-min(word['top'] for word in prices) < 18
     assert report == unchanged
 

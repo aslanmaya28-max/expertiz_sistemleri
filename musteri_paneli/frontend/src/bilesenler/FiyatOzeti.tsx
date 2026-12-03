@@ -6,16 +6,24 @@ function tl(value?: number | null) {
 }
 
 export function piyasaDegeriHesapla(degerleme: ValuationResult["degerleme"]): number | null {
-  if (typeof degerleme.piyasaDegeri === "number" && Number.isFinite(degerleme.piyasaDegeri)) {
-    return degerleme.piyasaDegeri;
+  // Sıra: piyasaDegeri → aiDegeri (piyasa konumu cümlesiyle aynı) → temiz − kayıp (aynı adımla yuvarlı)
+  for (const deger of [degerleme.piyasaDegeri, degerleme.aiDegeri]) {
+    if (typeof deger === "number" && Number.isFinite(deger) && deger > 0) return deger;
   }
   if (typeof degerleme.temizPiyasaDegeri === "number" && Number.isFinite(degerleme.temizPiyasaDegeri)) {
     const kayip = typeof degerleme.toplamDegerKaybiTutar === "number" && Number.isFinite(degerleme.toplamDegerKaybiTutar)
       ? degerleme.toplamDegerKaybiTutar
       : 0;
-    return degerleme.temizPiyasaDegeri - kayip;
+    return bineYuvarla(degerleme.temizPiyasaDegeri - kayip);
   }
-  return typeof degerleme.aiDegeri === "number" && Number.isFinite(degerleme.aiDegeri) ? degerleme.aiDegeri : null;
+  return null;
+}
+
+/** aiDegeri ile aynı adım (sunucu _round_price): 1 milyon üstü 5.000, 100 bin üstü 1.000, altı 500. */
+export function bineYuvarla(deger?: number | null): number | null {
+  if (typeof deger !== "number" || !Number.isFinite(deger)) return null;
+  const adim = deger >= 1_000_000 ? 5000 : deger >= 100_000 ? 1000 : 500;
+  return Math.round(deger / adim) * adim;
 }
 
 /** Rapor başı: yalnız iki fiyat kartı yan yana + altında tek seferde piyasa konumu cümlesi. */
@@ -64,7 +72,7 @@ export function FiyatAyrintilari({ sonuc }: { sonuc: ValuationResult }) {
         </div>
         <div>
           <dt>Hasarsız piyasa değeri</dt>
-          <dd>{tl(degerleme.temizPiyasaDegeri)}</dd>
+          <dd>{tl(bineYuvarla(degerleme.temizPiyasaDegeri))}</dd>
         </div>
       </dl>
       {scale && (

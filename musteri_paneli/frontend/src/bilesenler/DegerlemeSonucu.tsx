@@ -3,7 +3,7 @@
 import type { ValuationResult } from "@/lib/api";
 import { guvenliWebAdresi } from "@/lib/ekspertizOnDoldurma";
 import RaporBasligi from "./RaporBasligi";
-import FiyatOzeti, { FiyatAyrintilari } from "./FiyatOzeti";
+import FiyatOzeti, { FiyatAyrintilari, bineYuvarla } from "./FiyatOzeti";
 import Ikon from "./Ikon";
 import { AkilliAliciBolumleri, GecisYiliKutusu, SonrakiAdim } from "./AkilliAliciBolumleri";
 
@@ -85,7 +85,7 @@ export default function DegerlemeSonucu({ sonuc, onYeni, ornek = false }: { sonu
         ) : (
           <>
             <dl className="yb-value-chain" aria-label="Değer hesabı">
-              <div><dt>Hasarsız piyasa değeri</dt><dd>{tl(degerleme.temizPiyasaDegeri)}</dd></div>
+              <div><dt>Hasarsız piyasa değeri</dt><dd>{tl(bineYuvarla(degerleme.temizPiyasaDegeri))}</dd></div>
               <div aria-hidden="true" className="yb-value-op">−</div>
               <div><dt>Değer kaybı</dt><dd>{tl(degerKaybiTutar)}</dd></div>
               <div aria-hidden="true" className="yb-value-op">=</div>

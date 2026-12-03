@@ -1,5 +1,7 @@
 """Arşivdeki anlık görüntüden Türkçe araç değerleme PDF'i (ilan/beyan + internet ilanları)."""
 from datetime import datetime
+from functools import lru_cache
+import io
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -59,16 +61,25 @@ def _pct(value, digits=1):
 
 
 def _market_value(valuation):
-    """YerimeBak piyasa değeri; eski kayıtlarda temizPiyasaDegeri - toplamDegerKaybiTutar."""
-    value = valuation.get('piyasaDegeri')
-    if isinstance(value, (int, float)):
-        return value
+    """YerimeBak piyasa değeri; eski kayıtlarda aiDegeri (piyasa konumu cümlesiyle aynı değer), o da yoksa
+    temizPiyasaDegeri - toplamDegerKaybiTutar aynı adımla yuvarlanır."""
+    for key in ('piyasaDegeri', 'aiDegeri'):
+        value = valuation.get(key)
+        if isinstance(value, (int, float)) and value > 0:
+            return value
     clean = valuation.get('temizPiyasaDegeri')
     if isinstance(clean, (int, float)):
         loss = valuation.get('toplamDegerKaybiTutar')
-        return clean - (loss if isinstance(loss, (int, float)) else 0)
-    ai = valuation.get('aiDegeri')
-    return ai if isinstance(ai, (int, float)) else None
+        return _thousand(clean - (loss if isinstance(loss, (int, float)) else 0))
+    return None
+
+
+def _thousand(value):
+    """Gösterim için aiDegeri ile aynı adımla yuvarlar (ham 1.808.796 → 1.810.000; inspection_valuation._round_price)."""
+    if not isinstance(value, (int, float)):
+        return value
+    step = 5_000 if value >= 1_000_000 else 1_000 if value >= 100_000 else 500
+    return int(round(value / step) * step)
 
 
 def _final_offer(plan):
@@ -159,6 +170,26 @@ def draw_vector_seal(pdf, x, y, diameter, report_no, date_str, verification_code
     pdf.cell(inner_w, 3.2, 'DİJİTAL DOĞRULAMA', align='C')
 
 
+WATERMARK = 'YERİMEBAK DEĞERLEME'
+
+
+@lru_cache(maxsize=1)
+def _watermark_png():
+    """Gerçek rapor filigranı saydam PNG olarak çizilir: döndürülmüş PDF metni, metin çıkarımında ve
+    kopyalamada harfleri satırların arasına karıştırıyordu ("ModeYlin"). Görsel metne karışmaz."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = next((ImageFont.truetype(path, 120) for path in font_paths(True) if Path(path).is_file()), None)
+    if font is None:
+        return None
+    left, top, right, bottom = font.getbbox(WATERMARK)
+    layer = Image.new('RGBA', (right-left+40, bottom-top+40), (0, 0, 0, 0))
+    ImageDraw.Draw(layer).text((20-left, 20-top), WATERMARK, font=font, fill=BRAND + (255,))
+    layer = layer.rotate(45, expand=True, resample=Image.BICUBIC)
+    buffer = io.BytesIO()
+    layer.save(buffer, format='PNG', optimize=True)
+    return buffer.getvalue()
+
+
 class ValuationPDF(FPDF):
     verification_code = ''
     ornek = False
@@ -174,14 +205,18 @@ class ValuationPDF(FPDF):
             self.set_y(21)
 
     def footer(self):
+        # Altbilgi her sayfanın içeriğinden sonra çalışır: dolu kartların üzerinde de görünen,
+        # okumayı engellemeyen çapraz filigran. Örnekte "ÖRNEK", gerçek raporda marka (03.12.2026).
         if self.ornek:
-            # Altbilgi her sayfanın içeriğinden sonra çalışır: dolu kartların
-            # üzerinde de görünen, okumayı engellemeyen çapraz filigran.
             with self.local_context(fill_opacity=0.15):
                 self.set_font('Report', 'B', size=68)
                 self.set_text_color(*BRAND)
                 with self.rotation(45, self.w/2, self.h/2):
                     self.text((self.w-self.get_string_width('ÖRNEK'))/2, self.h/2, 'ÖRNEK')
+        elif (mark := _watermark_png()):
+            size = self.w * 0.78
+            with self.local_context(fill_opacity=0.06, stroke_opacity=0.06):
+                self.image(io.BytesIO(mark), x=(self.w-size)/2, y=(self.h-size)/2, w=size, h=size)
         self.set_draw_color(*RULE)
         self.line(self.l_margin, self.h-17, self.w-self.r_margin, self.h-17)
         self.set_y(-14)
@@ -437,14 +472,27 @@ def build_pdf(report, ornek=False):
                 for category, label in groups
                 if any(item['kategori'] == category for item in items)]
 
-    def issue_details(items, render):
-        order = {'yuksek': 0, 'orta': 1, 'dusuk': 2}
+    ISSUE_ORDER = {'yuksek': 0, 'orta': 1, 'dusuk': 2}
+
+    def first_issue_height(items, measure_block, intro):
+        """Bölüm başlığından sonra açıklama + ilk kategori başlığı + ilk madde aynı sayfaya sığmalı."""
+        h = measure(intro) + 2
         for label, group in issue_groups(items):
             if label:
-                ensure(44)
+                group = sorted(group, key=lambda item: ISSUE_ORDER.get(item.get('onem'), 3))
+                h += measure(label, True, 10.5) + 2
+            return h + (measure_block(group[0]) if group else 0)
+        return max(h, 36)
+
+    def issue_details(items, render, measure_block):
+        order = ISSUE_ORDER
+        for label, group in issue_groups(items):
+            if label:
+                group = sorted(group, key=lambda item: order.get(item.get('onem'), 3))
+                # Kategori başlığı ilk maddesiyle birlikte taşınır; sayfa sonunda tek başına kalmaz.
+                ensure(measure(label, True, 10.5) + 2 + measure_block(group[0]))
                 text(label, True, 10.5, BRAND)
                 pdf.ln(2)
-                group = sorted(group, key=lambda item: order.get(item.get('onem'), 3))
             for item in group:
                 render(item)
 
@@ -615,6 +663,9 @@ def build_pdf(report, ornek=False):
             ('gerekceler', 'Pazarlık gerekçeleri', summary.get('pazarlikGerekceleri') or []),
             ('simdi', 'Şimdi ne yapmalı?', summary.get('simdiNeYapmali')),
         ):
+            # Boş gerekçe listesi "Belirtilmedi" diye gösterilmez (ilan piyasanın altındaysa gerekçe olmaz).
+            if key == 'gerekceler' and not value:
+                continue
             body_height = sum(measure(item, width=pdf.epw-6)+1 for item in value) if isinstance(value, list) else measure(value)
             ensure(measure(label, True)+body_height+2)
             text(label, True)
@@ -653,9 +704,10 @@ def build_pdf(report, ornek=False):
         text('Adımlar', True)
         for index, step in enumerate(plan.get('adimlar') or [], 1):
             bullet(step, index)
-        text('Gerekçeler', True)
-        for reason in plan.get('gerekceler') or []:
-            bullet(reason)
+        if plan.get('gerekceler'):
+            text('Gerekçeler', True)
+            for reason in plan['gerekceler']:
+                bullet(reason)
 
     # Satıcıya gönderilecek mesaj ayrı bölüm
     if plan and plan.get('saticiMesaji'):
@@ -715,17 +767,21 @@ def build_pdf(report, ornek=False):
                         for index, item in enumerate(critical, 1)),
               fill=PEACH, accent=ALERT_TEXT)
     if 'modelRiskleri' in report:
-        heading('Bu araçta dikkat edilecekler' if risks.get('gorunumSurumu') == 2 else 'Modelin bilinen sorunları')
-        text('Bu başlıklar arıza teşhisi değildir; araç sürümü, şasi numarası ve servis kayıtlarıyla doğrulayın.')
-        issue_details(shown, risk_details)
+        intro = 'Bu başlıklar arıza teşhisi değildir; araç sürümü, şasi numarası ve servis kayıtlarıyla doğrulayın.'
+        heading('Bu araçta dikkat edilecekler' if risks.get('gorunumSurumu') == 2 else 'Modelin bilinen sorunları',
+                min_follow=first_issue_height(shown, measure_risk_block, intro))
+        text(intro)
+        issue_details(shown, risk_details, measure_risk_block)
         if not shown:
             text(risks.get('mesaj') or 'Bu model/motor için kaynağı doğrulanmış bilinen sorun bulunamadı.')
     if 'kullaniciSikayetleri' in report:
-        heading('Kullanıcıların en sık şikâyet ettiği konular')
-        text('Forum ve kullanıcı yorumlarından derlenmiştir; kullanıcı beyanıdır, arıza teşhisi değildir.')
+        intro = 'Forum ve kullanıcı yorumlarından derlenmiştir; kullanıcı beyanıdır, arıza teşhisi değildir.'
+        heading('Kullanıcıların en sık şikâyet ettiği konular',
+                min_follow=first_issue_height(complaints, measure_complaint_block, intro))
+        text(intro)
         if not complaints:
             text('Birden fazla kaynakta tekrarlanan kullanıcı şikâyeti bulunamadı.')
-        issue_details(complaints, complaint_details)
+        issue_details(complaints, complaint_details, measure_complaint_block)
     if 'bakim' in report:
         heading('Bu kilometrede doğrulanacak bakımlar')
         # Açıklama her maddede aynı: bir kez yazılır, maddeler kısa liste olur.
@@ -789,7 +845,7 @@ def build_pdf(report, ornek=False):
     cards([
         ('Adil fiyat aralığı', _money(fair.get('min'))+' -\n'+_money(fair.get('max'))),
         ('Tavsiye alım fiyatı', _money(valuation.get('tavsiyeFiyat'))),
-        ('Hasarsız piyasa değeri', _money(valuation.get('temizPiyasaDegeri'))),
+        ('Hasarsız piyasa değeri', _money(_thousand(valuation.get('temizPiyasaDegeri')))),
     ], sizes=[11.5, 14, 14])
 
     # 7. Benzer ilanlar tablosu

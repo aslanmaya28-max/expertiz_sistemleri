@@ -84,7 +84,8 @@
   },
   "temizPiyasaDegeri": 1808796,
   "toplamDegerKaybiTutar": 0,
-  "toplamDegerKaybiYuzde": 0
+  "toplamDegerKaybiYuzde": 0,
+  "piyasaDegeri": 1810000
  },
  "karar": {
   "sonuc": "EK DOĞRULAMA GEREKLİ",
@@ -134,10 +135,8 @@
    "durum": "uyumlu",
    "metin": "Piyasayla uyumlu (ilan fiyatı hesaplanan değerin %0,8 altında)"
   },
-  "simdiNeYapmali": "Bu araç için piyasada az sayıda ve birbirinden farklı ilan var (4 ilan, 1 tanesi aynı model yılı). Fiyatlar bu yüzden yaklaşık ±%9 belirsizlik taşır; satın almadan önce yerinde ekspertiz özellikle önemlidir.",
-  "pazarlikGerekceleri": [
-   "Aynı yıl ya da daha yeni 1 benzer ilan 1.790.000 TL'den başlıyor."
-  ]
+  "simdiNeYapmali": "Fiyatlar güncel emsal verileriyle (4 ilan, 1 tanesi aynı model yılı) hesaplanmıştır; kesin sonuç için satın almadan önce yerinde ekspertiz önerilir.",
+  "pazarlikGerekceleri": []
  },
  "bilgiKaynaklari": [
   {
@@ -168,30 +167,33 @@
  ],
  "pazarlikPlani": {
   "durum": "kucuk_pay",
-  "uyari": "Piyasa verisi sınırlı: rakamları yön gösterici kullanın, kesin fiyat olarak sunmayın.",
+  "acilisTeklifi": 1705000,
+  "hedefFiyat": 1750000,
+  "ustSinir": 1785000,
+  "potansiyelKazanc": 45000,
+  "sonTeklif": 1750000,
+  "beklenenKazanc": {
+   "min": 45000,
+   "max": 90000
+  },
   "adimlar": [
    "İlan fiyatı aracın hesaplanan değerinin altında; pazarlık payı sınırlı. Fazla zorlamak aracı kaçırmanıza neden olabilir.",
-   "1.705.000 TL ile açın, 1.750.000 TL civarında anlaşmayı hedefleyin.",
-   "Üst sınırınız 1.785.000 TL: ilan fiyatını (1.795.000 TL) ödemeyin, bunun üstüne çıkmayın.",
+   "1.705.000 TL ile açın.",
+   "Son teklifiniz 1.750.000 TL: bunun üstüne çıkmayın.",
    "Son fiyatı ekspertiz sonucuna bağlayın: incelemede beyan dışı hasar çıkarsa fiyat yeniden konuşulur."
   ],
-  "ustSinir": 1785000,
-  "gerekceler": [
-   "Aynı yıl ya da daha yeni 1 benzer ilan 1.790.000 TL'den başlıyor."
-  ],
-  "hedefFiyat": 1750000,
+  "gerekceler": [],
   "kanitIlanlar": [
    {
-    "km": 29000,
-    "url": "https://www.arabam.com/ikinci-el/arazi-suv-pick-up/skoda-kamiq-1-0-tsi-ankara-otomatik-galeriden",
-    "yil": 2025,
     "site": "arabam.com",
-    "fiyat": 1790000
+    "url": "https://www.arabam.com/ikinci-el/arazi-suv-pick-up/skoda-kamiq-1-0-tsi-ankara-otomatik-galeriden",
+    "fiyat": 1790000,
+    "km": 29000,
+    "yil": 2025
    }
   ],
-  "saticiMesaji": "Merhaba, Skoda Kamiq ilanınızı gördüm. Araç hoşuma gitti, açıkçası ciddi olarak düşünüyorum. Özellikle 2025 model ve 18.000 km olması benim aradığım özellikler.\n\nPiyasaya da biraz baktım, o yüzden size direkt net bir rakam söylemek istedim. 1.705.000 TL civarında anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği gibiyse de uzatmadan alım tarafında ilerlemek isterim.\n\nSizin açınızdan da uygunsa konuşalım, belki ortak bir noktada buluşuruz.",
-  "acilisTeklifi": 1705000,
-  "potansiyelKazanc": 45000
+  "saticiMesaji": "Merhaba, Skoda Kamiq ilanınızı gördüm. Araç hoşuma gitti, açıkçası ciddi olarak düşünüyorum. Özellikle 2025 model ve 18.000 km olması benim aradığım özellikler.\n\nÖdemeyi nakit ve hızlı yapabilirim, kredi ya da takas beklemeniz gerekmez. Ekspertiz, noter/devir ve ilk bakım masrafları da bana ait olacak; bunları hesaba katarak size direkt net bir rakam söylemek istedim. 1.705.000 TL civarında anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği gibiyse uzatmadan alım tarafında ilerlemek isterim.\n\nSizin açınızdan da uygunsa konuşalım, belki ortak bir noktada buluşuruz.",
+  "uyari": "Piyasa verisi sınırlı: rakamları yön gösterici kullanın, kesin fiyat olarak sunmayın."
  },
  "kullaniciSikayetleri": [
   {
@@ -203,7 +205,11 @@
     "https://otokarar.net/sifir/skoda/kamiq",
     "https://arabayorum.com/arac/skoda/kamiq"
    ],
-   "kaynakSayisi": 2
+   "kaynakSayisi": 2,
+   "uzmanDegerlendirmesi": {
+    "etiket": "kontrol",
+    "metin": "Yeni motorlarda alışma döneminde az miktarda yağ eksilmesi görülebilir; servis kayıtlarında yağ ekleme sıklığını ve motorda yağ sızıntısı olup olmadığını kontrol ettirin."
+   }
   },
   {
    "onem": "orta",
@@ -214,7 +220,11 @@
     "https://otokarar.net/sifir/skoda/kamiq",
     "https://www.reddit.com/r/skoda/comments/1adqvbl/skoda_kamiq_10_tsi"
    ],
-   "kaynakSayisi": 2
+   "kaynakSayisi": 2,
+   "uzmanDegerlendirmesi": {
+    "etiket": "normal",
+    "metin": "3 silindirli motorlarda rölantide hafif titreşim yapının doğal sonucudur, arıza değildir; yalnız motor arıza lambası yanıyorsa ya da titreşim sürüşte de artıyorsa kontrol ettirin."
+   }
   },
   {
    "onem": "dusuk",
@@ -225,7 +235,11 @@
     "https://otokarar.net/sifir/skoda/kamiq",
     "https://arabayorum.com/arac/skoda/kamiq"
    ],
-   "kaynakSayisi": 2
+   "kaynakSayisi": 2,
+   "uzmanDegerlendirmesi": {
+    "etiket": "normal",
+    "metin": "Telefon modeli ve yazılım sürümüne bağlı yaygın bir uyumluluk sorunudur; test sürüşünde kendi telefonunuzla bağlantıyı deneyin."
+   }
   },
   {
    "onem": "dusuk",
@@ -236,7 +250,11 @@
     "https://otokarar.net/sifir/skoda/kamiq",
     "https://arabayorum.com/arac/skoda/kamiq"
    ],
-   "kaynakSayisi": 2
+   "kaynakSayisi": 2,
+   "uzmanDegerlendirmesi": {
+    "etiket": "kontrol",
+    "metin": "Çoğunlukla yazılım güncellemesiyle giderilir; servis kayıtlarında multimedya güncellemesinin yapılıp yapılmadığını sorun."
+   }
   },
   {
    "onem": "dusuk",
@@ -247,7 +265,11 @@
     "https://otokarar.net/sifir/skoda/kamiq",
     "https://arabayorum.com/arac/skoda/kamiq"
    ],
-   "kaynakSayisi": 2
+   "kaynakSayisi": 2,
+   "uzmanDegerlendirmesi": {
+    "etiket": "kontrol",
+    "metin": "Farların iki tarafının da eşit ve tam yandığını, far camında nem olmadığını kontrol edin; LED far değişimi pahalıdır."
+   }
   }
  ],
  "modelRiskleri": {
