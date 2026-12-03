@@ -103,3 +103,5 @@ kopru/codex_sonuc/
 kopru/claude_icin/
 kopru/claude_sonuc/
 kopru/log/
+kopru/gemini_icin/
+kopru/gemini_sonuc/

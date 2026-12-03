@@ -1,4 +1,4 @@
-# Claude ↔ Codex köprüsü
+# Claude ↔ Codex / Gemini köprüsü
 
 İki yapay zekâ ajanı aynı depoda, birbirinin dosyalarını ezmeden görev alışverişi yapar.
 
@@ -8,7 +8,9 @@
 | `codex_sonuc/` | Codex (betik) | Claude | Codex'in görev sonuç raporu |
 | `claude_icin/` | Codex | Claude | Claude'a bırakılan görevler / sorular |
 | `claude_sonuc/` | Claude | Codex | Claude'un cevabı |
-| `log/` | betik | ikisi | Çalıştırma kayıtları |
+| `gemini_icin/` | Claude | Gemini (Antigravity) | Gemini'ye verilen görevler |
+| `gemini_sonuc/` | Gemini | Claude | Gemini'nin görev sonuç raporu |
+| `log/` | betik | hepsi | Çalıştırma kayıtları |
 
 Görev ve sonuç dosyaları depoya girmez (`.gitignore`). Yalnızca bu README, şablon ve betik takip edilir.
 
@@ -82,3 +84,24 @@ Aynı testleri çalıştırır, yeşilse commit eder, `Durum`'u günceller ve ç
 ## Codex → Claude
 
 Codex (VS Code içinde ya da `codex exec` ile) Claude'a iş bırakmak isterse `claude_icin/` klasörüne şablona uygun bir dosya yazar. Claude her çalışma başında bu klasörü kontrol eder (`sh kopru/bekleyenler.sh`), görevi yapar, cevabı `claude_sonuc/` klasörüne aynı adla yazar ve görev dosyasındaki durumu `bitti` yapar.
+
+## Claude → Gemini (Antigravity)
+
+Ekip: **Claude baş mühendis** (planlar, görev yazar, inceler, birleştirir, canlıya alır); **Gemini yardımcı** (Antigravity
+panelinde görev dosyasını uygular). Görev şablonu yukarıdakiyle aynı, `Atanan: gemini`.
+
+```sh
+sh kopru/gemini_gorev.sh kopru/gemini_icin/045-ad.md
+```
+
+Betik `.worktrees/gemini-<ad>` çalışma kopyasını ve `gemini/<ad>` dalını açar, görevi `Durum: calisiyor` yapar ve
+Antigravity paneline yapıştırılacak tek parça komutu `kopru/log/<ad>-antigravity-komut.txt` dosyasına yazar. Görev `Durum: bekliyor` kalır; Gemini alınca `calisiyor` + `Alındı:` yazar, her maddeyi `kopru/log/<ad>-ilerleme.md`'ye ekler, bitince `teslim` + `Bitti:` yazar. Durum: `sh kopru/bekleyenler.sh`.
+Kullanıcı komutu panele yapıştırır (Gemini'nin çalışmasını panelde görmek istiyor; başsız `agy` çalıştırılmaz).
+Gemini yalnız o klasörde çalışır, testleri geçirip commit eder, raporu `gemini_sonuc/<ad>.md`'ye yazar.
+Ardından Claude test kapısını çalıştırır, farkı inceler ve birleştirir:
+
+```sh
+sh kopru/kapi.sh kopru/gemini_icin/045-ad.md
+```
+
+Görev numarası tektir: yeni görevden önce `codex_icin/` ve `gemini_icin/` içindeki en büyük numaraya bak.

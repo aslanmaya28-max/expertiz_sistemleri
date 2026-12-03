@@ -1,6 +1,6 @@
 # Ajan kuralları (Codex ve diğer yapay zekâ ajanları)
 
-Bu depoda Claude ve Codex birlikte çalışır. Genel anlatım: `README.md`. Görev alışverişi: `kopru/README.md`.
+Bu depoda Claude (baş mühendis) ve yardımcı ajanlar birlikte çalışır: şu an Gemini (Antigravity); eski görevler Codex'le yapıldı. Genel anlatım: `README.md`. Görev alışverişi: `kopru/README.md`.
 
 ## Dil
 Kullanıcıyla, commit mesajlarında ve raporlarda Türkçe yaz (Türkçe karakterlerle). Kod tanımlayıcıları olduğu gibi kalır.
@@ -10,6 +10,7 @@ Kullanıcıyla, commit mesajlarında ve raporlarda Türkçe yaz (Türkçe karakt
 - **Görev sahipliği (çakışmayı önler):** Görev dosyasındaki `Atanan:` satırına uy. `Atanan: codex-exec` olan görevi VS Code oturumunda **alma** (betik yapıyor). VS Code'da yalnızca `Atanan: vscode` olan ya da kullanıcının sohbette açıkça istediği görevi yap. `Durum: calisiyor` olan göreve başka oturum başlamaz. Bir göreve başlarken `Durum: calisiyor` yap.
 - Claude'a iş bırakmak istersen `kopru/claude_icin/NNN-ad.md` dosyası yaz (şablon `kopru/README.md`), `Durum: bekliyor` yap. Cevap `kopru/claude_sonuc/` altına gelir.
 - Claude'un üzerinde çalıştığı dosyaları aynı anda değiştirme. Emin değilsen görevi `claude_icin/` üzerinden sor.
+- Gemini: görev `kopru/gemini_icin/` altında, `Atanan: gemini`; çalışma kopyası `.worktrees/gemini-<ad>`, dal `gemini/<ad>`, rapor `kopru/gemini_sonuc/<ad>.md`. Ayrıntı `kopru/README.md` → Claude → Gemini.
 - Teslimden önce testleri çalıştır; kırmızı test varsa düzelt; testler geçmeden 'bitti' deme (ayrıntı: kopru/README.md → Test kapısı).
 
 ## Sınırlar

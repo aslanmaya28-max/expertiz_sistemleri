@@ -4,14 +4,16 @@
 # commit edilmemis degisiklik varsa Codex adina commit eder; Durum'u gunceller.
 # Codex'in calisma kopyasina biraktigi Claude notlarini ana kopru/claude_icin/ klasorune tasir.
 #
-# Kullanim: sh kopru/kapi.sh kopru/codex_icin/005-ad.md
+# Kullanim: sh kopru/kapi.sh kopru/codex_icin/005-ad.md   (Gemini gorevi: kopru/gemini_icin/045-ad.md)
 set -eu
 
 GOREV="$1"
 [ -f "$GOREV" ] || { echo "Gorev dosyasi yok: $GOREV" >&2; exit 1; }
 KOK="$(git rev-parse --show-toplevel)"; cd "$KOK"
 AD="$(basename "$GOREV" .md)"
-CALISMA=".worktrees/codex-$AD"
+AJAN="codex"; AJAN_ADI="Codex"; AJAN_IMZA="Co-Authored-By: Codex <noreply@openai.com>"
+case "$GOREV" in *gemini_icin/*) AJAN="gemini"; AJAN_ADI="Gemini"; AJAN_IMZA="Co-Authored-By: Gemini <noreply@google.com>";; esac
+CALISMA=".worktrees/$AJAN-$AD"
 [ -d "$CALISMA" ] || { echo "Calisma kopyasi yok: $CALISMA" >&2; exit 1; }
 DAMGA="$(date +%Y%m%d-%H%M%S)"
 mkdir -p kopru/log kopru/claude_icin kopru/codex_sonuc
@@ -55,5 +57,5 @@ sed -i "s/^Durum:.*/Durum: $DURUM/" "$GOREV"
 echo "Kapi: $DURUM (test cikis kodu $KOD)"
 echo "Test ciktisi: $CIKTI"
 tail -3 "$CIKTI"
-echo "Dal: codex/$AD ($(git -C "$CALISMA" log --oneline -1))"
+echo "Dal: $AJAN/$AD ($(git -C "$CALISMA" log --oneline -1))"
 [ "$DURUM" = "bitti" ]
