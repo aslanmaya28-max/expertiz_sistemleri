@@ -513,6 +513,19 @@ class YerimebakExpertizApiService {
     return _send('DELETE', '/expertiz/personnel/tasks/$taskId/media/$mediaId');
   }
 
+  /// Kurumsal ekspertiz raporunun fotoğraflarını yapay zekâ ile okur (PDF okunmaz).
+  Future<Map<String, dynamic>> readCorporateReport(
+    String taskId, {
+    List<String>? mediaIds,
+    bool yenile = false,
+  }) {
+    final qs = yenile ? '?yenile=1' : '';
+    return _post(
+      '/expertiz/personnel/tasks/$taskId/corporate-report/read$qs',
+      body: mediaIds != null ? {'media_ids': mediaIds} : const <String, dynamic>{},
+    );
+  }
+
   /// Sunucunun döndürdüğü göreli medya yolunu (/api/v1/...) tam adrese çevirir.
   String resolveUrl(String path) {
     if (path.startsWith('http://') || path.startsWith('https://')) return path;

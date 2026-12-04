@@ -132,6 +132,30 @@ def read_stored_media(row: Dict[str, Any]) -> bytes:
     return (media_root() / str(row["report_id"]) / str(row["file_name"])).read_bytes()
 
 
+def is_heic_content_type(content_type: Optional[str]) -> bool:
+    return (content_type or "").strip().lower() in ("image/heic", "image/heif")
+
+
+def heic_to_jpeg(content: bytes) -> bytes:
+    """HEIC/HEIF görseli EXIF yönü uygulanmış JPEG baytlarına çevirir (mühürsüz, kaynak değişmez)."""
+    import io
+    from PIL import Image, ImageOps
+    import pillow_heif
+
+    pillow_heif.register_heif_opener()
+    with Image.open(io.BytesIO(content)) as source:
+        oriented = ImageOps.exif_transpose(source)
+        if oriented.mode in ("RGBA", "LA"):
+            rgba = oriented.convert("RGBA")
+            canvas = Image.new("RGB", rgba.size, "white")
+            canvas.paste(rgba, mask=rgba.getchannel("A"))
+        else:
+            canvas = oriented.convert("RGB")
+    output = io.BytesIO()
+    canvas.save(output, "JPEG", quality=92)
+    return output.getvalue()
+
+
 def delete_stored_media(row: Dict[str, Any]) -> None:
     if _storage_mode() == "supabase":
         _supabase_object("DELETE", str(row["report_id"]), str(row["file_name"]))
@@ -355,6 +379,8 @@ def open_media(media_id: str, expires_at: int, signature: str) -> Dict[str, Any]
         **stored_file,
         **({"report_id": row["report_id"], "inspection_photo": True}
            if row.get("category") == "inspection_photo" else {}),
+        **({"corporate_report": True}
+           if row.get("category") == "corporate_report" else {}),
         "content_type": row["content_type"],
         "original_name": row.get("original_name") or row["file_name"],
     }

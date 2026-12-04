@@ -751,6 +751,27 @@ async def personnel_delete_media(
     return _raise_if_error(dispatch_service.delete_task_media(report_id, media_id, user))
 
 
+class CorporateReportReadRequest(BaseModel):
+    media_ids: Optional[list[str]] = None
+
+
+@router.post("/personnel/tasks/{report_id}/corporate-report/read")
+async def personnel_read_corporate_report(
+    report_id: str,
+    payload: Optional[CorporateReportReadRequest] = None,
+    yenile: int = 0,
+    user: Dict[str, Any] = Depends(get_personnel_user),
+) -> Dict[str, Any]:
+    result = await run_in_threadpool(
+        dispatch_service.read_corporate_report,
+        report_id,
+        user,
+        payload.media_ids if payload else None,
+        bool(yenile),
+    )
+    return _raise_if_error(result)
+
+
 @router.post("/personnel/tasks/{report_id}/submit")
 async def personnel_submit_report(
     report_id: str,
@@ -787,6 +808,14 @@ async def get_media_file(media_id: str, exp: int = 0, sig: str = "", orijinal: i
             source = await run_in_threadpool(Path(result["path"]).read_bytes)
         result["content"], result["content_type"] = await run_in_threadpool(
             stamp_service.stamp_photo, source, result["content_type"], *report_archive.seal_fields(row))
+        result["original_name"] = Path(result["original_name"]).stem + ".jpg"
+    elif result.get("corporate_report") and media_service.is_heic_content_type(result.get("content_type")):
+        from pathlib import Path
+        source = result.get("content")
+        if source is None:
+            source = await run_in_threadpool(Path(result["path"]).read_bytes)
+        result["content"] = await run_in_threadpool(media_service.heic_to_jpeg, source)
+        result["content_type"] = "image/jpeg"
         result["original_name"] = Path(result["original_name"]).stem + ".jpg"
     if "content" in result:
         filename = url_quote(result["original_name"])

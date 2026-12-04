@@ -1389,3 +1389,172 @@ def test_basarisiz_kredi_dusumunde_sonuc_verilmez(client, monkeypatch):
     assert r.status_code == 402, r.text
     assert "piyasa" not in r.text and r.json()["detail"]["code"] == "insufficient_credits"
     assert kredi_ve_gecmis() == baslangic
+
+
+def test_kurumsal_rapor_okuma_akisi_sinirlari_ve_heic_donusumu(client, admin_token, customer_token, monkeypatch):
+    """051: kurumsal rapor okuma ucu yetki/durum/PDF/önbellek/5 çağrı sınırı + HEIC→JPEG servisi."""
+    import io
+    from PIL import Image
+    import pillow_heif
+    from yerimebak_ai_v5.services import inspection_photo
+
+    pillow_heif.register_heif_opener()
+
+    # İki personel, iki görev oluştur
+    p1_id = _create_personnel(client, admin_token, "okuma-p1@yerimebak.test", "Istanbul", "Kadikoy", "Okuma P1")["id"]
+    p2_id = _create_personnel(client, admin_token, "okuma-p2@yerimebak.test", "Istanbul", "Kadikoy", "Okuma P2")["id"]
+    p1_token = _login(client, "okuma-p1@yerimebak.test", "Personel123")
+    p2_token = _login(client, "okuma-p2@yerimebak.test", "Personel123")
+
+    r1_id = _create_paid_request(client, customer_token, "34 OKM 051", "Istanbul", district="Kadikoy")
+    r2_id = _create_paid_request(client, customer_token, "34 OKM 052", "Istanbul", district="Kadikoy")
+    assert client.post(f"/api/v1/expertiz/admin/requests/{r1_id}/assign", headers=_auth(admin_token), json={"personnel_id": p1_id}).status_code == 200
+    assert client.post(f"/api/v1/expertiz/admin/requests/{r2_id}/assign", headers=_auth(admin_token), json={"personnel_id": p2_id}).status_code == 200
+
+    # 1) Sahiplik kontrolü: p2, p1'in görevini okuyamaz -> 403
+    assert client.post(f"/api/v1/expertiz/personnel/tasks/{r1_id}/corporate-report/read", headers=_auth(p2_token), json={}).status_code == 403
+
+    # 2) PDF ve 2 fotoğraf (1 JPEG + 1 HEIC) yükle
+    pdf_bytes = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
+    jpg_bytes = _jpeg_fixture()
+    heic_buf = io.BytesIO()
+    pillow_heif.from_pillow(Image.new("RGB", (60, 40), (12, 120, 90))).save(heic_buf, quality=80)
+    heic_bytes = heic_buf.getvalue()
+
+    up_pdf = client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r1_id}/media",
+        headers=_auth(p1_token),
+        files={"file": ("rapor.pdf", pdf_bytes, "application/pdf")},
+        data={"category": "corporate_report", "section": "kurumsal", "item_key": "rapor"},
+    )
+    assert up_pdf.status_code == 200, up_pdf.text
+    pdf_id = up_pdf.json()["media"]["id"]
+    pdf_url = up_pdf.json()["media"]["url"]
+
+    # PDF seçilirse -> 415
+    pdf_read = client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r1_id}/corporate-report/read",
+        headers=_auth(p1_token),
+        json={"media_ids": [pdf_id]},
+    )
+    assert pdf_read.status_code == 415, pdf_read.text
+    assert "PDF okunmaz" in pdf_read.json()["detail"]
+
+    up_img1 = client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r1_id}/media",
+        headers=_auth(p1_token),
+        files={"file": ("sayfa1.jpg", jpg_bytes, "image/jpeg")},
+        data={"category": "corporate_report", "section": "kurumsal", "item_key": "rapor"},
+    )
+    up_img2 = client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r1_id}/media",
+        headers=_auth(p1_token),
+        files={"file": ("sayfa2.heic", heic_bytes, "image/heic")},
+        data={"category": "corporate_report", "section": "kurumsal", "item_key": "rapor"},
+    )
+    up_other = client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r2_id}/media",
+        headers=_auth(p2_token),
+        files={"file": ("baska.jpg", jpg_bytes, "image/jpeg")},
+        data={"category": "corporate_report", "section": "kurumsal", "item_key": "rapor"},
+    )
+    assert up_img1.status_code == 200 and up_img2.status_code == 200 and up_other.status_code == 200
+    img1_id = up_img1.json()["media"]["id"]
+    img2_id = up_img2.json()["media"]["id"]
+    heic_url = up_img2.json()["media"]["url"]
+    other_id = up_other.json()["media"]["id"]
+
+    # 3b) GET /media/{id}: kurumsal HEIC -> image/jpeg (mühürsüz); orijinal=1 (admin) -> image/heic; PDF değişmez
+    heic_resp = client.get(heic_url)
+    assert heic_resp.status_code == 200
+    assert heic_resp.headers["content-type"].startswith("image/jpeg")
+    assert heic_resp.content.startswith(b"\xff\xd8\xff")
+    heic_orig = client.get(f"{heic_url}&orijinal=1", headers=_auth(admin_token))
+    assert heic_orig.status_code == 200
+    assert heic_orig.headers["content-type"].startswith("image/heic")
+    assert heic_orig.content == heic_bytes
+    pdf_resp = client.get(pdf_url)
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.headers["content-type"].startswith("application/pdf")
+    assert pdf_resp.content == pdf_bytes
+
+    # 3) Başka görevin medyası -> 404
+    assert client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r1_id}/corporate-report/read",
+        headers=_auth(p1_token),
+        json={"media_ids": [other_id]},
+    ).status_code == 404
+
+    # 4) Çok sayfalı okuma tek model çağrısında, önbellek ve 5 çağrı sınırı
+    calls = []
+
+    def fake_model(images):
+        calls.append(len(images))
+        return (
+            {
+                "belge_turu": "ekspertiz_raporu",
+                "parts": {"solOnKapi": "degisen", "kaput": "orijinal"},
+                "tramer_amount": 32000,
+                "tramer_count": 1,
+                "bulgular": [{"kategori": "motor", "metin": "Motor yağ kaçağı mevcut", "ciddiyet": "ciddi"}],
+                "firma_adi": "Pilot Garage",
+                "rapor_tarihi": "2026-12-04",
+                "okunamayan_alanlar": [],
+            },
+            {"model": "fake/gemini", "cost_usd": 0.002},
+        )
+
+    monkeypatch.setattr(inspection_photo, "_model", fake_model)
+
+    first = client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r1_id}/corporate-report/read",
+        headers=_auth(p1_token),
+        json={"media_ids": [img1_id, img2_id]},
+    )
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["cached"] is False
+    assert calls == [2]  # iki sayfa tek çağrıda okundu
+    assert body["kurumsal_okuma"]["parts"]["solOnKapi"] == "degisen"
+    assert body["kurumsal_okuma"]["firma_adi"] == "Pilot Garage"
+    assert body["kurumsal_okuma"]["cost_usd"] == 0.002
+
+    # Aynı dosya kümesi ikinci kez modele gitmez
+    second = client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r1_id}/corporate-report/read",
+        headers=_auth(p1_token),
+        json={"media_ids": [img1_id, img2_id]},
+    )
+    assert second.status_code == 200
+    assert second.json()["cached"] is True
+    assert calls == [2]
+
+    # ?yenile=1 ile toplam 5 çağrıya kadar izin verilir, 6. çağrı 429 döner
+    for _ in range(4):
+        r_again = client.post(
+            f"/api/v1/expertiz/personnel/tasks/{r1_id}/corporate-report/read?yenile=1",
+            headers=_auth(p1_token),
+            json={"media_ids": [img1_id, img2_id]},
+        )
+        assert r_again.status_code == 200
+    assert len(calls) == 5
+    limit_resp = client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r1_id}/corporate-report/read?yenile=1",
+        headers=_auth(p1_token),
+        json={"media_ids": [img1_id, img2_id]},
+    )
+    assert limit_resp.status_code == 429
+
+    # 5) Görev gönderildikten sonra (kapalı görev) -> 409
+    sub = client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r1_id}/submit",
+        headers=_auth(p1_token),
+        json={"tam_rapor": _tam_rapor(r1_id, p1_id)},
+    )
+    assert sub.status_code == 200, sub.text
+    assert client.post(
+        f"/api/v1/expertiz/personnel/tasks/{r1_id}/corporate-report/read",
+        headers=_auth(p1_token),
+        json={"media_ids": [img1_id]},
+    ).status_code == 409
+

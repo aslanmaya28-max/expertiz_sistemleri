@@ -125,9 +125,18 @@ def build_package(row, media_rows, admin=False):
                     if admin:
                         add('orijinal/'+base+os.path.splitext(item['file_name'])[1], content)
                 else:
-                    name = 'kurumsal/'+base+os.path.splitext(item['file_name'])[1]
-                    add(name, content)
-                    links.append(f'<li><a href="{html.escape(name, quote=True)}">{html.escape(item.get("original_name") or name)}</a></li>')
+                    if item.get('category') == 'corporate_report' and media.is_heic_content_type(item.get('content_type')):
+                        jpeg_content = media.heic_to_jpeg(content)
+                        name = 'kurumsal/'+base+'.jpg'
+                        add(name, jpeg_content)
+                        if admin:
+                            add('orijinal/'+base+os.path.splitext(item['file_name'])[1], content)
+                        display_name = os.path.splitext(item.get("original_name") or name)[0] + '.jpg'
+                        links.append(f'<li><a href="{html.escape(name, quote=True)}">{html.escape(display_name)}</a></li>')
+                    else:
+                        name = 'kurumsal/'+base+os.path.splitext(item['file_name'])[1]
+                        add(name, content)
+                        links.append(f'<li><a href="{html.escape(name, quote=True)}">{html.escape(item.get("original_name") or name)}</a></li>')
             page += '<section><h2>Fotoğraflar</h2>'+''.join(photos)+'</section>'
             page += '<section><h2>Kurumsal raporlar</h2><ul>'+''.join(links)+'</ul></section>'+seal_html+'</html>'
             add('rapor.html', page.encode('utf-8'))

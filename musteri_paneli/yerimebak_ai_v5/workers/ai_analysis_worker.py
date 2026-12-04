@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 AI Analysis Worker
 Polls for pending_ai reports and runs the AI analysis pipeline.
@@ -287,6 +287,15 @@ class AIAnalysisWorker:
                 degerleme,
                 ekspertiz_tramer_tl=_to_float(adim1.get("hasarKayitToplamTutar")) if isinstance(adim1, dict) else None,
             )
+            # Kurumsal rapordan okunan bulgular ↔ personel ekspertizi (yalnız admin uyarısı; değer kaybına dokunmaz)
+            from yerimebak_ai_v5.services.corporate_comparison import compare_corporate_reading
+
+            kurumsal_karsilastirma = compare_corporate_reading(
+                vehicle_info.get("kurumsal_okuma"),
+                vehicle_info.get("tam_rapor") or {},
+            )
+            if kurumsal_karsilastirma:
+                degerleme["kurumsalKarsilastirma"] = kurumsal_karsilastirma
             # Model / paket / km / hasar kaydi / degisen / boya / hasar: her kriterin degere etkisi
             from yerimebak_ai_v5.services.valuation_criteria import build_criteria
 

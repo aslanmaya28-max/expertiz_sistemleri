@@ -626,12 +626,39 @@ class _RaporIncelemeModuleState extends State<RaporIncelemeModule>
     final d = _degerleme;
     final fotoSayisi = _medya(RaporMedya.kategoriFoto).length;
     final kurumsalSayisi = _medya(RaporMedya.kategoriKurumsal).length;
+    final kurumsalKarsilastirma = d?['kurumsalKarsilastirma'] is Map
+        ? d!['kurumsalKarsilastirma'] as Map
+        : null;
+    final kurumsalCeliskiSayisi =
+        (kurumsalKarsilastirma?['celiskiler'] as List? ?? const [])
+            .whereType<Map>()
+            .length;
     final maddeler = <Widget>[
       _onayMaddesi('Personel ekspertiz raporu (dış, iç, boya-kaporta)',
           _tamRapor != null),
       _onayMaddesi('Hasar fotoğrafları ($fotoSayisi adet)', fotoSayisi > 0),
       _onayMaddesi('Kurumsal ekspertiz raporu ($kurumsalSayisi dosya)',
           kurumsalSayisi > 0),
+      if (kurumsalCeliskiSayisi > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              Icon(LucideIcons.triangleAlert,
+                  size: 16, color: context.renkler.uyari),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Kurumsal raporla $kurumsalCeliskiSayisi çelişki bulundu',
+                  style: TextStyle(
+                      color: context.renkler.uyari,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
       _onayMaddesi(
         d == null
             ? 'Yapay zeka analizi'
@@ -1525,6 +1552,13 @@ class _RaporIncelemeModuleState extends State<RaporIncelemeModule>
         (d['piyasaKaynaklari'] as List? ?? const []).whereType<Map>().toList();
     final duzeltme =
         d['adminDuzeltmesi'] is Map ? d['adminDuzeltmesi'] as Map : null;
+    final kurumsalKarsilastirma = d['kurumsalKarsilastirma'] is Map
+        ? d['kurumsalKarsilastirma'] as Map
+        : null;
+    final kurumsalCeliskiler =
+        (kurumsalKarsilastirma?['celiskiler'] as List? ?? const [])
+            .whereType<Map>()
+            .toList();
     final duzeltilebilir =
         ['pending_ai', 'pending_admin'].contains(_selectedReport?['status']);
     final kaynakEtiketi = switch (d['piyasaKaynagi']) {
@@ -1580,6 +1614,8 @@ class _RaporIncelemeModuleState extends State<RaporIncelemeModule>
       color: agir ? context.renkler.tehlike : null,
       children: [
         if (kontroller.isNotEmpty) _kontrolKutusu(kontroller),
+        if (kurumsalCeliskiler.isNotEmpty)
+          KurumsalCeliskiKutusu(celiskiler: kurumsalCeliskiler),
         if (duzeltme != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -2157,6 +2193,50 @@ class _RaporIncelemeModuleState extends State<RaporIncelemeModule>
     } catch (_) {
       return dateStr.toString();
     }
+  }
+}
+
+/// Kurumsal rapordan okunan bulgular ile personel raporu arasındaki çelişki uyarısı.
+class KurumsalCeliskiKutusu extends StatelessWidget {
+  final List<Map> celiskiler;
+
+  const KurumsalCeliskiKutusu({super.key, required this.celiskiler});
+
+  @override
+  Widget build(BuildContext context) {
+    if (celiskiler.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: context.renkler.uyari.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: context.renkler.uyari.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'KURUMSAL RAPORLA ÇELİŞKİ (${celiskiler.length})',
+            style: TextStyle(
+              color: context.renkler.uyari,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final c in celiskiler)
+            Text(
+              '• ${c['mesaj'] ?? ''}',
+              style: TextStyle(
+                color: context.renkler.metinIkincil,
+                fontSize: 13,
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
