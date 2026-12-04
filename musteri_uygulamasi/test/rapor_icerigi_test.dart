@@ -35,8 +35,10 @@ void main() {
       ]) {
         expect(find.text(grup), findsOneWidget);
       }
+      expect(find.text('Adil fiyat aralığı ve son teklif fiyatı'), findsOneWidget);
       expect(find.text('Satıcıya hazır mesaj'), findsOneWidget);
-      expect(find.text('Enflasyona göre kazanç'), findsOneWidget);
+      expect(find.text('Enflasyona göre değer tahmini'), findsOneWidget);
+      expect(find.textContaining('tavsiye alım fiyatı'), findsNothing);
       expect(find.textContaining('krediniz düşülmez'), findsOneWidget);
       // Fiyat Google Play'den gelir; kartta sabit TL tutarı yazılmaz.
       expect(find.textContaining('TL'), findsNothing);

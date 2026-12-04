@@ -84,7 +84,8 @@
   },
   "temizPiyasaDegeri": 1808796,
   "toplamDegerKaybiTutar": 0,
-  "toplamDegerKaybiYuzde": 0
+  "toplamDegerKaybiYuzde": 0,
+  "piyasaDegeri": 1810000
  },
  "karar": {
   "sonuc": "EK DOĞRULAMA GEREKLİ",
@@ -119,7 +120,7 @@
    "alimKazanciTl": 60000,
    "enflasyonYuzde": 7.2
   },
-  "aciklama": "Tahmini değer, aracın bugünkü bulgu düzeltmeli değerinin aylık araç enflasyonu ile büyütülmesiyle hesaplanır; getiri, tavsiye alım fiyatına göre beklenen değer artışıdır. Piyasa koşullarına göre değişebilir, yatırım tavsiyesi değildir."
+  "aciklama": "Tahmini değer, aracın bugünkü bulgu düzeltmeli değerinin aylık araç enflasyonu ile büyütülmesiyle hesaplanır; getiri, son teklif fiyatına göre beklenen değer artışıdır. Piyasa koşullarına göre değişebilir, yatırım tavsiyesi değildir."
  },
  "ozet": {
   "riskler": [
@@ -134,10 +135,9 @@
    "durum": "uyumlu",
    "metin": "Piyasayla uyumlu (ilan fiyatı hesaplanan değerin %0,8 altında)"
   },
-  "simdiNeYapmali": "Bu araç için piyasada az sayıda ve birbirinden farklı ilan var (4 ilan, 1 tanesi aynı model yılı). Fiyatlar bu yüzden yaklaşık ±%9 belirsizlik taşır; satın almadan önce yerinde ekspertiz özellikle önemlidir.",
-  "pazarlikGerekceleri": [
-   "Aynı yıl ya da daha yeni 1 benzer ilan 1.790.000 TL'den başlıyor."
-  ]
+  "simdiNeYapmali": "Fiyatlar güncel emsal verileriyle (4 ilan, 1 tanesi aynı model yılı) hesaplanmıştır; kesin sonuç için satın almadan önce yerinde ekspertiz önerilir.",
+  "pazarlikGerekceleri": [],
+  "kararOzeti": "İlan fiyatı piyasa koşullarıyla dengeli ve makul bir seviyede; satıcı beyanları yerinde ekspertizle doğrulanırsa araç satın almaya uygun görünüyor."
  },
  "bilgiKaynaklari": [
   {
@@ -156,7 +156,7 @@
    "aciklama": "Fiyatı kaynak sayfada doğrulanan benzer ilanlar"
   },
   {
-   "alan": "Değer kaybı, adil fiyat ve tavsiye fiyat",
+   "alan": "Değer kaybı, adil fiyat ve son teklif",
    "kaynak": "hesaplama",
    "aciklama": "Bulguların piyasa değerine etkisiyle hesaplandı"
   },
@@ -164,34 +164,42 @@
    "alan": "Gelecek değer",
    "kaynak": "tahmin",
    "aciklama": "Araç enflasyonu varsayımına dayanan tahmin; kesin değildir"
+  },
+  {
+   "alan": "Yıllık maliyet",
+   "kaynak": "tahmin",
+   "aciklama": "2026 MTV tarifesi (2026-01-01)"
   }
  ],
  "pazarlikPlani": {
   "durum": "kucuk_pay",
-  "uyari": "Piyasa verisi sınırlı: rakamları yön gösterici kullanın, kesin fiyat olarak sunmayın.",
+  "acilisTeklifi": 1705000,
+  "hedefFiyat": 1750000,
+  "ustSinir": 1785000,
+  "potansiyelKazanc": 45000,
+  "sonTeklif": 1750000,
+  "beklenenKazanc": {
+   "min": 45000,
+   "max": 90000
+  },
   "adimlar": [
    "İlan fiyatı aracın hesaplanan değerinin altında; pazarlık payı sınırlı. Fazla zorlamak aracı kaçırmanıza neden olabilir.",
-   "1.705.000 TL ile açın, 1.750.000 TL civarında anlaşmayı hedefleyin.",
-   "Üst sınırınız 1.785.000 TL: ilan fiyatını (1.795.000 TL) ödemeyin, bunun üstüne çıkmayın.",
+   "1.705.000 TL ile açın.",
+   "Son teklifiniz 1.750.000 TL: bunun üstüne çıkmayın.",
    "Son fiyatı ekspertiz sonucuna bağlayın: incelemede beyan dışı hasar çıkarsa fiyat yeniden konuşulur."
   ],
-  "ustSinir": 1785000,
-  "gerekceler": [
-   "Aynı yıl ya da daha yeni 1 benzer ilan 1.790.000 TL'den başlıyor."
-  ],
-  "hedefFiyat": 1750000,
+  "gerekceler": [],
   "kanitIlanlar": [
    {
-    "km": 29000,
-    "url": "https://www.arabam.com/ikinci-el/arazi-suv-pick-up/skoda-kamiq-1-0-tsi-ankara-otomatik-galeriden",
-    "yil": 2025,
     "site": "arabam.com",
-    "fiyat": 1790000
+    "url": "https://www.arabam.com/ikinci-el/arazi-suv-pick-up/skoda-kamiq-1-0-tsi-ankara-otomatik-galeriden",
+    "fiyat": 1790000,
+    "km": 29000,
+    "yil": 2025
    }
   ],
-  "saticiMesaji": "Merhaba, Skoda Kamiq ilanınızı gördüm. Araç hoşuma gitti, açıkçası ciddi olarak düşünüyorum. Özellikle 2025 model ve 18.000 km olması benim aradığım özellikler.\n\nPiyasaya da biraz baktım, o yüzden size direkt net bir rakam söylemek istedim. 1.705.000 TL civarında anlaşabilirsek gelip aracı görürüm, ekspertizini yaptırırım. Her şey söylendiği gibiyse de uzatmadan alım tarafında ilerlemek isterim.\n\nSizin açınızdan da uygunsa konuşalım, belki ortak bir noktada buluşuruz.",
-  "acilisTeklifi": 1705000,
-  "potansiyelKazanc": 45000
+  "saticiMesaji": "Merhaba, iyi günler. Skoda Kamiq ilanınızı gördüm, aracınız aradığım model ve km aralığında. Açık konuşayım: takas gibi bir işim yok, anlaşırsak sizi hiç yormadan aynı hafta işi bitirebiliriz. Aklımdaki rakam 1.705.000 TL. Amacım malınızı öldürmek değil, mevcut ekonomi ve enflasyon şartlarına göre bir değerlendirme. Uygun görürseniz gelip aracı göreyim, ekspertizini yaptırayım; her şey ilandaki gibiyse pazarlığı uzatmadan el sıkışırız. Ne dersiniz? Uymazsa da hiç sorun değil, dönüş yaparsanız sevinirim. Kolay gelsin.",
+  "uyari": "Piyasa verisi sınırlı: rakamları yön gösterici kullanın, kesin fiyat olarak sunmayın."
  },
  "kullaniciSikayetleri": [
   {
@@ -203,7 +211,11 @@
     "https://otokarar.net/sifir/skoda/kamiq",
     "https://arabayorum.com/arac/skoda/kamiq"
    ],
-   "kaynakSayisi": 2
+   "kaynakSayisi": 2,
+   "uzmanDegerlendirmesi": {
+    "etiket": "kontrol",
+    "metin": "Yeni motorlarda alışma döneminde az miktarda yağ eksilmesi görülebilir; servis kayıtlarında yağ ekleme sıklığını ve motorda yağ sızıntısı olup olmadığını kontrol ettirin."
+   }
   },
   {
    "onem": "orta",
@@ -214,7 +226,11 @@
     "https://otokarar.net/sifir/skoda/kamiq",
     "https://www.reddit.com/r/skoda/comments/1adqvbl/skoda_kamiq_10_tsi"
    ],
-   "kaynakSayisi": 2
+   "kaynakSayisi": 2,
+   "uzmanDegerlendirmesi": {
+    "etiket": "normal",
+    "metin": "3 silindirli motorlarda rölantide hafif titreşim yapının doğal sonucudur, arıza değildir; yalnız motor arıza lambası yanıyorsa ya da titreşim sürüşte de artıyorsa kontrol ettirin."
+   }
   },
   {
    "onem": "dusuk",
@@ -225,7 +241,11 @@
     "https://otokarar.net/sifir/skoda/kamiq",
     "https://arabayorum.com/arac/skoda/kamiq"
    ],
-   "kaynakSayisi": 2
+   "kaynakSayisi": 2,
+   "uzmanDegerlendirmesi": {
+    "etiket": "kontrol",
+    "metin": "Çoğunlukla telefon ve multimedya yazılım sürümüne bağlıdır; test sürüşünde kendi telefonunuzla bağlantıyı deneyin, servis kayıtlarında yazılım güncellemesini sorun."
+   }
   },
   {
    "onem": "dusuk",
@@ -236,7 +256,11 @@
     "https://otokarar.net/sifir/skoda/kamiq",
     "https://arabayorum.com/arac/skoda/kamiq"
    ],
-   "kaynakSayisi": 2
+   "kaynakSayisi": 2,
+   "uzmanDegerlendirmesi": {
+    "etiket": "kontrol",
+    "metin": "Çoğunlukla yazılım güncellemesiyle giderilir; servis kayıtlarında multimedya güncellemesinin yapılıp yapılmadığını sorun."
+   }
   },
   {
    "onem": "dusuk",
@@ -247,7 +271,11 @@
     "https://otokarar.net/sifir/skoda/kamiq",
     "https://arabayorum.com/arac/skoda/kamiq"
    ],
-   "kaynakSayisi": 2
+   "kaynakSayisi": 2,
+   "uzmanDegerlendirmesi": {
+    "etiket": "kontrol",
+    "metin": "Farların iki tarafının da eşit ve tam yandığını, far camında nem olmadığını kontrol edin; LED far değişimi pahalıdır."
+   }
   }
  ],
  "modelRiskleri": {
@@ -289,5 +317,32 @@
   "dusulen": 1,
   "kalan": 0
  },
- "success": true
+ "success": true,
+ "ilkBakis": [
+  "Cam üretim tarihleri: tüm camların köşesindeki üretim yılının aracın model yılıyla ve birbiriyle uyumlu olduğuna bakın.",
+  "Kaput, kapı ve çamurluk cıvataları: menteşe ve bağlantı cıvatalarında boya çatlağı ya da anahtar izi olup olmadığını kontrol edin.",
+  "Soğuk motorda ilk çalıştırma: motor soğukken çalıştırıp egzoz dumanı rengini (mavi, beyaz veya yoğun siyah duman) ve düzensiz sesi gözlemleyin.",
+  "Klima ve havalandırma: klimayı en soğuk ve en sıcak ayarda, fanı tüm kademelerde çalıştırıp koku ve üfleme gücünü test edin.",
+  "Şasi numarası (VIN): ön cam altındaki ve kapı içindeki şasi numarasının ruhsattaki numarayla birebir aynı olduğunu doğrulayın."
+ ],
+ "sahipOlmaMaliyeti": {
+  "mtv": {
+   "min": 5750,
+   "max": 6902,
+   "yasGrubu": "1-3",
+   "not": "1000 cm³ (1-3 yaş) · İlk tescil yılı model yılı kabul edildi · Taşıt değeri (matrah) dilimine göre aralık",
+   "kaynak": "58 Seri No.lu MTV Genel Tebliği (Resmî Gazete 31.12.2025 / 33124-5. Mük.)",
+   "kaynakUrl": "https://www.gib.gov.tr/yardim-ve-kaynaklar/yararli-bilgiler/motorlu-tasitlar-vergisi-tutarlari",
+   "gecerlilikTarihi": "2026-01-01"
+  },
+  "yakit": null,
+  "toplam": {
+   "min": 5750,
+   "max": 6902,
+   "etiket": "Gösterilen kalemler toplamı (yaklaşık)",
+   "eksikKalemVar": true
+  },
+  "mtvTarih": "2026-01-01",
+  "yakitTarih": null
+ }
 }
