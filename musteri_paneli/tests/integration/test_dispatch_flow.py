@@ -147,11 +147,11 @@ def test_kredili_web_degerleme_onbellek(client, monkeypatch):
                                  "kararOzeti"}
     assert any(k["kaynak"] == "musteri_beyani" for k in body["bilgiKaynaklari"])
     assert body["kredi"] == {"dusulen": 1, "kalan": 2}
-    assert len(calls) == 6
+    assert len(calls) == 7  # 3 + 3 genişletilmiş + 1 arabam liste sayfası sorgusu (047)
     second = client.post("/api/v1/valuation/analyze", headers=_auth(token), json=payload)
     assert second.status_code == 200, second.text
     assert second.json()["kredi"] == {"dusulen": 1, "kalan": 1}
-    assert len(calls) == 6
+    assert len(calls) == 7
 
     conn = DatabaseConfig.get_connection()
     try:
@@ -163,16 +163,16 @@ def test_kredili_web_degerleme_onbellek(client, monkeypatch):
                      else r["valuation_json"] for r in cur.fetchall()]
         assert len(histories) == 2
         assert {h["piyasa_kaynagi"] for h in histories} == {"web_listings"}
-        assert sorted(h["web_maliyet_usd"] for h in histories) == [0, 0.06]
-        # Her turdaki üç sorguda üç aday doğrulanır; önbellek aynı ölçümü saklar.
-        assert all(h["web_site_stats"] == {"arabam.com": {"kabul": 18, "red": 0}}
+        assert sorted(h["web_maliyet_usd"] for h in histories) == [0, 0.07]
+        # Yedi sorgunun (3 + 3 + liste sayfası) her birinde üç aday doğrulanır; önbellek aynı ölçümü saklar.
+        assert all(h["web_site_stats"] == {"arabam.com": {"kabul": 21, "red": 0}}
                    for h in histories)
     finally:
         DatabaseConfig.return_connection(conn)
     third = client.post("/api/v1/valuation/analyze", headers=_auth(token), json=payload)
     assert third.status_code == 200, third.text
     assert third.json()["kredi"] == {"dusulen": 1, "kalan": 0}
-    assert len(calls) == 6
+    assert len(calls) == 7
 
 
 def test_web_onbellek_suresi_dolunca_yeniden_arama(client, monkeypatch):
@@ -190,7 +190,7 @@ def test_web_onbellek_suresi_dolunca_yeniden_arama(client, monkeypatch):
     monkeypatch.setenv("WEB_PRICE_CACHE_HOURS", "24")
     assert wmr.get_reference(vehicle, search=search)["found"]
     assert wmr.get_reference(vehicle, search=search)["scope"]["cached"]
-    assert len(calls) == 6
+    assert len(calls) == 7  # 3 + 3 genişletilmiş + 1 arabam liste sayfası sorgusu (047)
     conn = DatabaseConfig.get_connection()
     try:
         cur = conn.cursor()
@@ -199,8 +199,8 @@ def test_web_onbellek_suresi_dolunca_yeniden_arama(client, monkeypatch):
         conn.commit()
     finally:
         DatabaseConfig.return_connection(conn)
-    assert wmr.get_reference(vehicle, search=search)["scope"]["cost_usd"] == 0.06
-    assert len(calls) == 12
+    assert wmr.get_reference(vehicle, search=search)["scope"]["cost_usd"] == 0.07
+    assert len(calls) == 14
 
 
 def test_kredili_emsal_yoksa_kredi_dusmez(client, admin_token, monkeypatch):
@@ -1279,8 +1279,8 @@ def test_web_emsal_kaynakli_degerleme_kontrol_isareti_ve_musteri_kaynaklari(clie
     assert report["status"] == "pending_admin"
     ai = report["ai_analiz_detay"]
     d = ai["ekspertizDegerleme"]
-    # Paket talep formundan geldi; üç emsal için ikinci turla toplam altı sorgu.
-    assert len(sorgular) == 6 and all("1.3 Multijet Urban" in q for q in sorgular[:2])
+    # Paket talep formundan geldi; üç emsal için ikinci tur (+ arabam liste sayfası sorgusu) ile toplam yedi sorgu.
+    assert len(sorgular) == 7 and all("1.3 Multijet Urban" in q for q in sorgular[:2])
     assert d["piyasaKaynagi"] == "web_listings"
     # Emsaller ilan bazında bu aracın km/yılına çevrilir (önceden ham orta fiyat 925.000 TL idi)
     assert d["piyasaDegeri"] == 921_300
@@ -1293,7 +1293,7 @@ def test_web_emsal_kaynakli_degerleme_kontrol_isareti_ve_musteri_kaynaklari(clie
     assert beyan["ilanBeyani"]["degisen"] is None and beyan["uyumlu"] is False
     assert len(beyan["farklar"]) == 1 and "boyalı" in beyan["farklar"][0]
     assert any(o.get("baslik") == "Kontrol gerekli" for o in ai["oneriler"])
-    assert ai["marketReference"]["scope"]["rejected"] == {"fiyat sayfada yok": 6}
+    assert ai["marketReference"]["scope"]["rejected"] == {"fiyat sayfada yok": 7}  # her sorguda bir sahte fiyat (7 sorgu, 047)
 
     # Admin kaynaklara bakip piyasa degerini duzeltir: yeni arama yapilmaz, iki deger de kaydedilir
     bad = client.post(f"/api/v1/expertiz/admin/reports/{report_id}/market-value", headers=_auth(admin_token), json={"value": 10})
@@ -1301,7 +1301,7 @@ def test_web_emsal_kaynakli_degerleme_kontrol_isareti_ve_musteri_kaynaklari(clie
     fixed = client.post(f"/api/v1/expertiz/admin/reports/{report_id}/market-value", headers=_auth(admin_token),
                         json={"value": 950_000, "note": "Urban paketinde 950 bin bandı daha gerçekçi"})
     assert fixed.status_code == 200, fixed.text
-    assert len(sorgular) == 6
+    assert len(sorgular) == 7  # elle değer yeni arama başlatmaz
     d2 = fixed.json()["report"]["ai_analiz_detay"]["ekspertizDegerleme"]
     assert d2["piyasaKaynagi"] == "admin_manual" and d2["piyasaDegeri"] == 950_000
     assert d2["adminDuzeltmesi"]["ai_value"] == 921_300 and d2["adminDuzeltmesi"]["diff_pct"] == 3.1

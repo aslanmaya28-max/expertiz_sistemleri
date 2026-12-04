@@ -483,7 +483,7 @@ def test_liste_sayfasi_sorgusu_yalniz_genisletilmis_turda_uretilir(monkeypatch):
     assert genis[-1] == "arabam.com ikinci el Seat Arona 1.0 EcoTSI Style DSG 115 hb 2024 satılık ilanları fiyat listesi"
 
     aralikli = wmr.queries(ARONA, widened=True, year_range=(2023, 2025))
-    assert aralikli[-1] == "arabam.com ikinci el Seat Arona 1.0 EcoTSI Style DSG 115 hb 2023-2025 satılık ilanları fiyat listesi"
+    assert aralikli[-1] == "arabam.com ikinci el Seat Arona 1.0 EcoTSI Style DSG 115 hb 2024 satılık ilanları fiyat listesi"
 
     # WEB_PRICE_SEARCHES=1 olsa bile genişletilmiş turdaki liste sayfası sorgusu kesilmez.
     monkeypatch.setenv("WEB_PRICE_SEARCHES", "1")

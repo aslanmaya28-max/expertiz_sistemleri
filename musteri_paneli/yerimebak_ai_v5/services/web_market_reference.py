@@ -293,11 +293,9 @@ def queries(v: Dict[str, Any], *, widened: bool = False, year_range: Optional[tu
         f"satılık ikinci el {no_year} {years}galeri ilanı borusannext otokoç doğuş oto otoplus carvak" + expansion,
     ][: _search_count()]
     if widened:
-        if year_range:
-            year_part = f"{year_range[0]}-{year_range[1]}" if year_range[0] != year_range[1] else str(year_range[0])
-        else:
-            year_part = str(year) if year else ""
-        list_parts = [p for p in (no_year, year_part) if p]
+        # Aracın kendi yılı: tanıda (Seat Arona, 04.12.2026) liste sayfasını "2024" kalıbı getirdi;
+        # kasa aralığı ("2021-2026") ölçülmedi. Diğer yıllar aynı liste sayfasında zaten görünür.
+        list_parts = [p for p in (no_year, str(year) if year else "") if p]
         base_queries.append(f"arabam.com ikinci el {' '.join(list_parts)} satılık ilanları fiyat listesi")
     return base_queries
 
