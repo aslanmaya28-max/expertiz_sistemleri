@@ -58,7 +58,10 @@ async def preview(payload: PreviewRequest, admin: Dict[str, Any] = Depends(get_a
     if not parsed["satirlar"]:
         raise HTTPException(status_code=422, detail="Listede ilan satırı bulunamadı. Arama sonuç sayfasını olduğu gibi kopyalayın.")
     # arabam satırları markayı kendisi taşır; sahibinden listesinde başlıktan tahmin edilir.
-    return {**parsed, "marka": parsed.get("marka") or guess_brand(payload.text)}
+    brand = parsed.get("marka") or guess_brand(payload.text)
+    loop = asyncio.get_event_loop()
+    satirlar = await loop.run_in_executor(None, manual_market.mark_own_listings, brand, parsed["satirlar"])
+    return {**parsed, "satirlar": satirlar, "marka": brand}
 
 
 @router.post("/manual/save")

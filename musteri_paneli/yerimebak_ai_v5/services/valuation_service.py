@@ -721,7 +721,7 @@ def _analyze_once(user: Dict[str, Any], payload: Dict[str, Any]) -> Dict[str, An
     if int((reference or {}).get("count") or 0) < web_market_reference.TARGET_SAMPLES:
         # Admin'in "verisi az olan modeller" listesi (piyasa takibi için)
         from yerimebak_ai_v5.services import manual_market
-        manual_market.log_gap(brand, model, year, int((reference or {}).get("count") or 0))
+        manual_market.log_gap(brand, model, year, int((reference or {}).get("count") or 0), km=km, price=price)
     gecis = (reference or {}).get("gecis") or {}
     if gecis.get("neden") == "secilen_bulunamadi":
         secilen = (gecis.get(gecis.get("secilen")) or {}).get("kasa") or "seçtiğiniz kasa"

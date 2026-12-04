@@ -25,6 +25,7 @@ class _PiyasaTakibiModuleState extends State<PiyasaTakibiModule> {
   bool _loading = true;
   bool _busy = false;
   int? _skipped;
+  int _ownListingCount = 0;
   String? _gapsError;
   String? _error;
 
@@ -75,12 +76,17 @@ class _PiyasaTakibiModuleState extends State<PiyasaTakibiModule> {
       _error = null;
       _rows = [];
       _skipped = null;
+      _ownListingCount = 0;
     });
     try {
       final result = await _api.previewMarketList(_paste.text.trim());
       if (!mounted) return;
+      final allRows = _maps(result['satirlar']);
+      final filtered =
+          allRows.where((row) => row['kendi_ilani'] != true).toList();
       setState(() {
-        _rows = _maps(result['satirlar']);
+        _rows = filtered;
+        _ownListingCount = allRows.length - filtered.length;
         _brand.text = result['marka']?.toString() ?? '';
         _skipped = (result['atlanan'] as num?)?.toInt() ?? 0;
       });
@@ -110,6 +116,7 @@ class _PiyasaTakibiModuleState extends State<PiyasaTakibiModule> {
         _brand.clear();
         _rows = [];
         _skipped = null;
+        _ownListingCount = 0;
       });
       await _loadGaps();
     } catch (error) {
@@ -343,6 +350,7 @@ class _PiyasaTakibiModuleState extends State<PiyasaTakibiModule> {
                         _rows = [];
                         _brand.clear();
                         _skipped = null;
+                        _ownListingCount = 0;
                         _error = null;
                       }),
                     ),
@@ -365,6 +373,11 @@ class _PiyasaTakibiModuleState extends State<PiyasaTakibiModule> {
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Text(
                               '${_rows.length} ilan hazır, $_skipped satır atlandı.')),
+                    if (_ownListingCount > 0)
+                      Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                              '$_ownListingCount satır analiz edilen aracın kendi ilanı olduğu için emsal olarak kaydedilmeyecek.')),
                     if (_rows.isNotEmpty) _previewTable(),
                     const SizedBox(height: 12),
                     TextField(

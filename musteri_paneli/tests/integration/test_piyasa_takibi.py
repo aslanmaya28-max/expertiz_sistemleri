@@ -34,9 +34,9 @@ def test_onizleme_kayit_ve_tekrar(client, admin_token):
     assert satir['ilan_tarihi'] == '2026-11-01' and satir['il'] == 'Ankara'
     assert 'ORNEK' not in str(body['satirlar']) and '1000000002' not in str(body['satirlar'])  # başlık / ilan no saklanmaz
     saved = client.post('/api/v1/admin/market/manual/save', headers=h, json={'brand': 'MG', 'satirlar': body['satirlar']})
-    assert saved.json() == {'eklenen': 3, 'tekrar': 0}
+    assert saved.json() == {'eklenen': 3, 'tekrar': 0, 'kendi_ilani': 0}
     again = client.post('/api/v1/admin/market/manual/save', headers=h, json={'brand': 'MG', 'satirlar': body['satirlar']})
-    assert again.json() == {'eklenen': 0, 'tekrar': 3}
+    assert again.json() == {'eklenen': 0, 'tekrar': 3, 'kendi_ilani': 0}
     from yerimebak_ai_v5.services import manual_market
     found = manual_market.find({'brand': 'mg', 'model': 'HS'})
     assert sorted(i['fiyat_tl'] for i in found) == [1_600_000, 1_670_000, 1_900_000]
@@ -64,3 +64,38 @@ def test_ilk_cagri_find_olsa_da_tablolar_kalici_ve_eksik_kaydi_yazilir(client): 
     assert manual_market.find({'brand': 'Seat', 'model': 'Arona'}) == []
     manual_market.log_gap('Seat', 'Arona', 2024, 0)
     assert any(g['model'] == 'Arona' and g['year'] == 2024 for g in manual_market.gaps())
+
+
+def test_kendi_ilani_isaretlenir_ve_kaydedilmez(client, admin_token):
+    from yerimebak_ai_v5.core.database_config import DatabaseConfig
+    from yerimebak_ai_v5.services import manual_market
+
+    # 25 istek yaz: en fazla son 20 kayıt tutulmalı ve son kayıt (30.000 km, 1.900.000 TL) kalmalı.
+    for i in range(24):
+        manual_market.log_gap('MG', 'HS', 2024, 2, km=10_000 + i * 100, price=1_800_000 + i * 1000)
+    manual_market.log_gap('MG', 'HS', 2024, 2, km=30_000, price=1_900_000)
+
+    conn = DatabaseConfig.get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT son_istekler FROM market_gaps WHERE brand = 'MG' AND model = 'HS' AND year = 2024")
+            son_istekler = dict(cur.fetchone())['son_istekler']
+    finally:
+        DatabaseConfig.return_connection(conn)
+    assert len(son_istekler) == 20
+    assert son_istekler[-1] == {'km': 30_000, 'fiyat': 1_900_000}
+
+    h = _auth(admin_token)
+    r = client.post('/api/v1/admin/market/manual/preview', headers=h, json={'text': SAYFA})
+    assert r.status_code == 200, r.text
+    satirlar = r.json()['satirlar']
+    assert [s['kendi_ilani'] for s in satirlar] == [False, True, False]
+
+    # İstemci kendi_ilani işaretini silse bile sunucu aynı kontrolü yeniden yapıp kaydetmemeli.
+    temiz_satirlar = [{k: v for k, v in s.items() if k != 'kendi_ilani'} for s in satirlar]
+    saved = client.post('/api/v1/admin/market/manual/save', headers=h, json={'brand': 'MG', 'satirlar': temiz_satirlar})
+    assert saved.status_code == 200, saved.text
+    assert saved.json() == {'eklenen': 2, 'tekrar': 0, 'kendi_ilani': 1}
+
+    found = manual_market.find({'brand': 'MG', 'model': 'HS'})
+    assert sorted(i['fiyat_tl'] for i in found) == [1_600_000, 1_670_000]
