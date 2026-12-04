@@ -74,6 +74,22 @@ def test_celiski_esit_farkli_hafif_tramer_ve_ciddi_bulgu():
     assert not any(c["alan"] == "motorDurumu" for c in sonuc2["celiskiler"])
 
 
+def test_ciddi_kaporta_bulgusu_motora_eslenmez_ayri_uyari_olur():
+    okuma = {
+        "bulgular": [
+            {"kategori": "kaporta", "metin": "Şasi düzeltilmiş", "ciddiyet": "ciddi"},
+            {"kategori": "diger", "metin": "Hava yastığı açılmış", "ciddiyet": "ciddi"},
+        ],
+    }
+    tam_rapor = {"adim5": {"motorDurumu": "iyi", "sanzimanDurumu": "mukemmel"}}
+    sonuc = compare_corporate_reading(okuma, tam_rapor)
+    assert sonuc is not None
+    tipler = [c["tip"] for c in sonuc["celiskiler"]]
+    assert tipler == ["ciddi_bulgu", "ciddi_bulgu"]
+    assert not any(c["alan"] == "motorDurumu" for c in sonuc["celiskiler"])
+    assert "Şasi düzeltilmiş" in sonuc["celiskiler"][0]["mesaj"]
+
+
 def test_customer_ai_kurumsal_karsilastirma_icermiyor():
     ai = {
         "ekspertizDegerleme": {

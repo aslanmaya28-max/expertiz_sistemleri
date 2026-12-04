@@ -897,15 +897,93 @@ def read_corporate_report(
     media_ids: Optional[List[str]] = None,
     yenile: bool = False,
 ) -> Dict[str, Any]:
-    """Kurumsal ekspertiz raporunun fotoğraflarını mevcut inspection_photo.read ile okur."""
+    """Kurumsal ekspertiz raporunun fotoğraflarını mevcut inspection_photo.read ile okur.
+
+    Yapay zekâ çağrısı (90 sn'ye kadar) veritabanı bağlantısı ve satır kilidi dışında yapılır:
+    1) kısa işlem: doğrulama + hakkı ayır (çağrı sayacı artırılır, başarısız çağrı da sayılır),
+    2) dosyaları oku + model çağrısı (bağlantı yok),
+    3) kısa işlem: görev hâlâ açıksa sonucu yaz.
+    Böylece okuma sürerken personelin taslak kaydı beklemez, havuz bağlantısı boşa tutulmaz.
+    """
     from yerimebak_ai_v5.services import inspection_photo
 
     ensure_workflow_schema_once()
+    prepared = _prepare_corporate_read(report_id, user, media_ids, yenile)
+    if "error" in prepared or prepared.get("cached"):
+        return prepared
+    selected_rows, selected_ids = prepared["rows"], prepared["ids"]
+
+    try:
+        raw_files = [media_service.read_stored_media(r) for r in selected_rows]
+    except (media_service._MediaStorageError, OSError):
+        return _error("Kurumsal rapor dosyası depolamadan okunamadı. Lütfen tekrar deneyin.", 502)
+    try:
+        result = inspection_photo.read(raw_files)
+    except inspection_photo.PhotoError as exc:
+        if exc.status == 503:
+            return _error(READ_UNAVAILABLE_MSG, 503)
+        return _error(str(exc), exc.status)
+
+    scope = result.get("scope") if isinstance(result.get("scope"), dict) else {}
+    okuma = {
+        "media_ids": selected_ids,
+        "okundu_at": _now(),
+        "parts": result.get("parts") or {},
+        "tramer_amount": result.get("tramer_amount"),
+        "tramer_count": result.get("tramer_count"),
+        "bulgular": result.get("bulgular") or [],
+        "firma_adi": result.get("firma_adi"),
+        "rapor_tarihi": result.get("rapor_tarihi"),
+        "okunamayan_alanlar": result.get("okunamayan_alanlar") or [],
+        "model": scope.get("model"),
+        "cost_usd": scope.get("cost_usd"),
+    }
+
     conn = DatabaseConfig.get_connection()
     try:
         cursor = conn.cursor()
         loaded = _load_owned_task(cursor, report_id, user, lock=True)
         if "error" in loaded:
+            conn.rollback()
+            return loaded
+        row, data = loaded["row"], loaded["data"]
+        if not _task_is_open(row):
+            conn.rollback()
+            return _error("Gönderilmiş raporda kurumsal rapor okunamaz", 409)
+        data["kurumsal_okuma"] = okuma
+        cursor.execute(
+            "UPDATE reports SET data = %s, updated_at = NOW() WHERE id = %s",
+            (Json(data), row["id"]),
+        )
+        _write_audit(
+            cursor,
+            "CORPORATE_REPORT_READ",
+            str(row["id"]),
+            user,
+            {
+                "media_ids": selected_ids,
+                "model": okuma["model"],
+                "cost_usd": okuma["cost_usd"],
+                "yenile": bool(yenile),
+                "call_count": prepared["call_count"],
+            },
+        )
+        conn.commit()
+        return {"success": True, "cached": False, "kurumsal_okuma": okuma}
+    finally:
+        DatabaseConfig.return_connection(conn)
+
+
+def _prepare_corporate_read(
+    report_id: str, user: Dict[str, Any], media_ids: Optional[List[str]], yenile: bool,
+) -> Dict[str, Any]:
+    """Kısa işlem: görev/medya doğrulaması, önbellek ve çağrı hakkını ayırma."""
+    conn = DatabaseConfig.get_connection()
+    try:
+        cursor = conn.cursor()
+        loaded = _load_owned_task(cursor, report_id, user, lock=True)
+        if "error" in loaded:
+            conn.rollback()
             return loaded
         row, data = loaded["row"], loaded["data"]
         if not _task_is_open(row):
@@ -962,56 +1040,19 @@ def read_corporate_report(
                 f"Bu görev için rapordan okuma sınırı ({MAX_CORPORATE_READ_CALLS}) doldu; bilgileri elle girin.",
                 429,
             )
-
-        try:
-            raw_files = [media_service.read_stored_media(r) for r in selected_rows]
-        except (media_service._MediaStorageError, OSError):
-            return _error("Kurumsal rapor dosyası depolamadan okunamadı. Lütfen tekrar deneyin.", 502)
-
-        try:
-            result = inspection_photo.read(raw_files)
-        except inspection_photo.PhotoError as exc:
-            if exc.status == 503:
-                return _error(READ_UNAVAILABLE_MSG, 503)
-            return _error(str(exc), exc.status)
-
-        scope = result.get("scope") if isinstance(result.get("scope"), dict) else {}
-        okuma = {
-            "media_ids": selected_ids,
-            "okundu_at": _now(),
-            "parts": result.get("parts") or {},
-            "tramer_amount": result.get("tramer_amount"),
-            "tramer_count": result.get("tramer_count"),
-            "bulgular": result.get("bulgular") or [],
-            "firma_adi": result.get("firma_adi"),
-            "rapor_tarihi": result.get("rapor_tarihi"),
-            "okunamayan_alanlar": result.get("okunamayan_alanlar") or [],
-            "model": scope.get("model"),
-            "cost_usd": scope.get("cost_usd"),
-        }
-        data["kurumsal_okuma"] = okuma
+        # Hak çağrıdan önce ayrılır: sağlayıcı hatası da ücretlendirilebilir, sınır deneme sayısıdır.
         data["kurumsal_okuma_cagri_sayisi"] = call_count + 1
-
         cursor.execute(
             "UPDATE reports SET data = %s, updated_at = NOW() WHERE id = %s",
             (Json(data), row["id"]),
         )
-        _write_audit(
-            cursor,
-            "CORPORATE_REPORT_READ",
-            str(row["id"]),
-            user,
-            {
-                "media_ids": selected_ids,
-                "model": okuma["model"],
-                "cost_usd": okuma["cost_usd"],
-                "yenile": bool(yenile),
-                "call_count": call_count + 1,
-            },
-        )
         conn.commit()
-        return {"success": True, "cached": False, "kurumsal_okuma": okuma}
+        return {"rows": selected_rows, "ids": selected_ids, "call_count": call_count + 1}
     finally:
+        try:
+            conn.rollback()  # erken dönüşlerde açık işlem/kilit bırakılmaz
+        except Exception:
+            pass
         DatabaseConfig.return_connection(conn)
 
 

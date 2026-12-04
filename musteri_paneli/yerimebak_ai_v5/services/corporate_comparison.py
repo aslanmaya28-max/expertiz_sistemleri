@@ -153,7 +153,19 @@ def compare_corporate_reading(
         kategori = str(bulgu.get("kategori") or "diger").strip().lower()
         hedefler = _KATEGORI_MEKANIK.get(kategori)
         if not hedefler:
-            hedefler = [("motorDurumu", "Motor")]
+            # Kaporta/diğer (şasi, hava yastığı, ağır hasar): mekanik alanla eşlenmez; admin ayrıca görür.
+            if ("ciddi", metin) not in eklenen_mekanik:
+                eklenen_mekanik.add(("ciddi", metin))
+                celiskiler.append({
+                    "alan": "ciddi_bulgu",
+                    "tip": "ciddi_bulgu",
+                    "etiket": "Ciddi bulgu",
+                    "kurumsal": metin,
+                    "personel": None,
+                    "siddet": "onemli",
+                    "mesaj": f"Kurumsal raporda ciddi bulgu: {metin} — personel raporunda karşılığını kontrol edin",
+                })
+            continue
         for alan, etiket in hedefler:
             durum = str(adim5.get(alan) or "").strip()
             if durum in ("iyi", "mukemmel") and (alan, metin) not in eklenen_mekanik:
