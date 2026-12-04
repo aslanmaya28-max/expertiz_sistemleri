@@ -69,9 +69,10 @@ class Adim1AracSaticiModel {
     this.genelNot,
     List<DurumluSoru>? durumSorular,
     List<String>? fotografUrlleri,
+    DateTime? kayitTarihi,
   })  : durumSorular = durumSorular ?? _defaultDurumSorular(),
         fotografUrlleri = fotografUrlleri ?? [],
-        kayitTarihi = DateTime.now();
+        kayitTarihi = kayitTarihi ?? DateTime.now();
 
   /// Varsayılan durum soruları
   static List<DurumluSoru> _defaultDurumSorular() {
@@ -122,6 +123,9 @@ class Adim1AracSaticiModel {
               ?.map((e) => e as String)
               .toList() ??
           [],
+      kayitTarihi: json['kayitTarihi'] != null
+          ? DateTime.tryParse(json['kayitTarihi'].toString())
+          : null,
     );
   }
 
@@ -168,6 +172,7 @@ class Adim1AracSaticiModel {
     String? personelId,
     String? marka,
     String? model,
+    String? yil,
     String? yakitTuru,
     String? plaka,
     String? saseNo,
@@ -185,12 +190,14 @@ class Adim1AracSaticiModel {
     String? genelNot,
     List<DurumluSoru>? durumSorular,
     List<String>? fotografUrlleri,
+    DateTime? kayitTarihi,
   }) {
     return Adim1AracSaticiModel(
       gorevId: gorevId ?? this.gorevId,
       personelId: personelId ?? this.personelId,
       marka: marka ?? this.marka,
       model: model ?? this.model,
+      yil: yil ?? this.yil,
       yakitTuru: yakitTuru ?? this.yakitTuru,
       plaka: plaka ?? this.plaka,
       saseNo: saseNo ?? this.saseNo,
@@ -208,6 +215,7 @@ class Adim1AracSaticiModel {
       genelNot: genelNot ?? this.genelNot,
       durumSorular: durumSorular ?? this.durumSorular,
       fotografUrlleri: fotografUrlleri ?? this.fotografUrlleri,
+      kayitTarihi: kayitTarihi ?? this.kayitTarihi,
     );
   }
 
