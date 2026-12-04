@@ -456,7 +456,8 @@
 .yb-exp-corp-page-btn:hover { border-color: var(--yb-green); transform: translateY(-1px); box-shadow: 0 8px 20px rgba(0, 87, 76, .12); }
 .yb-exp-corp-page-btn:focus-visible { outline: 3px solid var(--yb-orange); outline-offset: 2px; }
 .yb-exp-corp-page-img {
-  width: 100%; max-height: 460px; object-fit: contain; display: block; background: #f3f6f5;
+  /* Gecikmeli yüklenen sayfa görseli yüklenene kadar 0 yükseklikte kalmasın (mobil, 04.12.2026). */
+  width: 100%; aspect-ratio: 3 / 4; max-height: 460px; object-fit: contain; display: block; background: #f3f6f5;
 }
 .yb-exp-corp-page-meta {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
