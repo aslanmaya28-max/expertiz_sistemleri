@@ -129,7 +129,12 @@ class ReportPrices extends StatelessWidget {
           const SizedBox(height: Olcu.s8),
           Text(text(object(snapshot.summary['piyasaKonumu'])['metin'])),
         ],
-        value('Tavsiye alım fiyatı', snapshot.valuation['tavsiyeFiyat']),
+        value(
+          'Son teklif fiyatı',
+          snapshot.plan['sonTeklif'] ??
+              snapshot.plan['hedefFiyat'] ??
+              snapshot.valuation['tavsiyeFiyat'],
+        ),
         if (snapshot.plan['ustSinir'] != null)
           value('Üst sınır', snapshot.plan['ustSinir']),
       ],

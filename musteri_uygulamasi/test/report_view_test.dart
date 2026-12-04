@@ -290,4 +290,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('son teklif fiyatı öncelik sırasıyla ve güncel terimlerle görünür', (
+    tester,
+  ) async {
+    final data = fixture()
+      ..['pazarlikPlani'] = {
+        'acilisTeklifi': 900000,
+        'sonTeklif': 925000,
+        'hedefFiyat': 935000,
+        'ustSinir': 940000,
+      }
+      ..['getiri'] = {
+        'alisFiyati': 925000,
+        'aylikEnflasyonYuzde': 2,
+        'yillikEnflasyonYuzde': 26,
+        'kaynak': 'TÜİK',
+        'gecerlilikTarihi': '2026-11-01',
+        'aciklama': 'Değer artışı tavsiye alım fiyatına göre hesaplandı.',
+        'altiAy': {'tahminiDeger': 1060000, 'getiriTl': 135000, 'getiriYuzde': 14},
+      };
+    await showReport(tester, data);
+    expect(find.text('Son teklif fiyatı'), findsOneWidget);
+    expect(find.text('Tavsiye alım fiyatı'), findsNothing);
+    expect(find.text('925.000 TL'), findsOneWidget);
+    expect(
+      find.textContaining('Aracı son teklif fiyatınızdan (925.000 TL)'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('son teklif fiyatına göre'), findsOneWidget);
+    expect(find.textContaining('tavsiye alım'), findsNothing);
+
+    // sonTeklif yoksa hedefFiyat kullanılır
+    final hedefData = fixture()
+      ..['pazarlikPlani'] = {'acilisTeklifi': 900000, 'hedefFiyat': 935000};
+    await showReport(tester, hedefData);
+    expect(find.text('Son teklif fiyatı'), findsOneWidget);
+    expect(find.text('935.000 TL'), findsWidgets);
+
+    // pazarlikPlani yoksa degerleme.tavsiyeFiyat'a düşülür
+    await showReport(tester, fixture());
+    expect(find.text('Son teklif fiyatı'), findsOneWidget);
+    expect(find.text('930.000 TL'), findsOneWidget);
+  });
 }

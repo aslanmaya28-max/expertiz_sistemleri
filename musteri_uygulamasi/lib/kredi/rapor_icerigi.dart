@@ -14,7 +14,7 @@ const raporIcerigi = <(String, IconData, List<String>)>[
     LucideIcons.scale,
     [
       'Piyasaya göre konum',
-      'Adil fiyat aralığı ve tavsiye alım fiyatı',
+      'Adil fiyat aralığı ve son teklif fiyatı',
       'Hasarın fiyat etkisi',
       'Benzer ilanlar',
     ],
@@ -22,7 +22,7 @@ const raporIcerigi = <(String, IconData, List<String>)>[
   (
     'Pazarlık',
     LucideIcons.tag,
-    ['Pazarlık planı', 'Satıcıya hazır mesaj', 'Enflasyona göre kazanç'],
+    ['Pazarlık planı', 'Satıcıya hazır mesaj', 'Enflasyona göre değer tahmini'],
   ),
   (
     'Riskler ve kontrol',

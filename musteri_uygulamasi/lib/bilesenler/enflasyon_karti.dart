@@ -30,8 +30,8 @@ class InflationSection extends StatelessWidget {
 
     return ReportCard('Enflasyona göre kazanç tahmini', [
       Text(
-        'Aracı tavsiye alım fiyatından (${money(data['alisFiyati'])}) '
-        'alırsanız araç enflasyonuna göre tahmini değeri ve kazancınız.',
+        'Aracı son teklif fiyatınızdan (${money(data['alisFiyati'])}) '
+        'alırsanız araç enflasyonuna göre tahmini değeri ve alış fiyatınıza göre değer artışı.',
         style: Yazilar.govdeKucuk.copyWith(color: colors.metinIkincil),
       ),
       const SizedBox(height: Olcu.s16),
@@ -79,7 +79,7 @@ class InflationSection extends StatelessWidget {
       Text(
         '${_label(data['kaynak'])} · '
         '${_date(data['gecerlilikTarihi'])}\n'
-        '${_label(data['aciklama'])}',
+        '${_label(data['aciklama']).replaceAll('tavsiye alım fiyatına göre', 'son teklif fiyatına göre')}',
         style: Yazilar.govdeKucuk.copyWith(color: colors.metinIkincil),
       ),
     ], icon: Icons.trending_up_rounded);
