@@ -318,4 +318,45 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     provider.dispose();
   });
+
+  testWidgets('kendi ilanı satırı önizlemeden çıkarılır ve bilgi gösterilir',
+      (tester) async {
+    final saved = <Map<String, dynamic>>[];
+    final ownRow = {...row1, 'kendi_ilani': true};
+    final otherRow = {...row2, 'kendi_ilani': false};
+    await mount(
+        tester,
+        MockClient((r) async {
+          if (r.method == 'GET') return jsonResponse({'modeller': []});
+          if (r.url.path.endsWith('/manual/preview')) {
+            return jsonResponse({
+              'satirlar': [ownRow, otherRow],
+              'atlanan': 0,
+              'marka': 'MG',
+            });
+          }
+          saved.add(jsonDecode(r.body) as Map<String, dynamic>);
+          return jsonResponse({'eklenen': 1, 'tekrar': 0, 'kendi_ilani': 0});
+        }));
+    await tester.enterText(
+        find.byKey(const Key('marketPaste')), 'ilan listesi');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Önizle'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+          '1 satır analiz edilen aracın kendi ilanı olduğu için emsal olarak kaydedilmeyecek.'),
+      findsOneWidget,
+    );
+    expect(find.text('Luxury'), findsNothing);
+    expect(find.text('Comfort'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await tester.pumpAndSettle();
+    expect(saved, [
+      {
+        'brand': 'MG',
+        'satirlar': [otherRow],
+      }
+    ]);
+  });
 }
