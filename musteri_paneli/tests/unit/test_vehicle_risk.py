@@ -507,6 +507,10 @@ def test_takilan_risk_aramasi_sure_sinirinda_kesilir(monkeypatch):
         return {"risks": [item()], "sources": {URL: TEXT}, "cost": .01}
 
     monkeypatch.setattr(vr, "_search", slow)
+    # Ölçülen yalnız kesme mantığı: şikâyet araması ve HTTP istemcisi de taklit edilir. Gerçek istemcinin
+    # SSL sertifika paketini yüklemesi bu makinede 1 sn sürüp testi ağ/disk hızına bağlıyordu (04.12.2026).
+    monkeypatch.setattr(vr, "_search_complaints", lambda query, client, **kw: {"complaints": [], "cited": {}, "cost": 0})
+    monkeypatch.setattr(vr.httpx, "Client", lambda *a, **kw: type("C", (), {"close": lambda self: None})())
     start = _time.monotonic()
     result = vr.get_model_risks(VEHICLE)
     assert _time.monotonic() - start < 2.5 and result["riskler"] == []
