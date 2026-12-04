@@ -785,6 +785,7 @@ def get_task_report(report_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
         "tam_rapor": data.get("tam_rapor_draft") or data.get("tam_rapor"),
         "draft_saved_at": data.get("tam_rapor_draft_at"),
         "corporate": corporate_info(row, data),
+        "kurumsal_okuma": data.get("kurumsal_okuma"),
         "rejection_reason": data.get("rejection_reason") if row.get("status") == "rejected" else None,
         "media": media,
     }
@@ -880,6 +881,136 @@ def delete_task_media(report_id: str, media_id: str, user: Dict[str, Any]) -> Di
         _write_audit(cursor, "MEDIA_DELETED", str(row["id"]), user, {"media_id": str(media_id)})
         conn.commit()
         return {"success": True}
+    finally:
+        DatabaseConfig.return_connection(conn)
+
+
+MAX_CORPORATE_READ_CALLS = 5
+MAX_CORPORATE_READ_FILES = 4
+PDF_UNSUPPORTED_MSG = "PDF okunmaz; raporun sayfalarını 'Kağıt Raporu Fotoğrafla' ile çekin."
+READ_UNAVAILABLE_MSG = "Rapordan okuma şu anda kullanılamıyor; bilgileri elle girin."
+
+
+def read_corporate_report(
+    report_id: str,
+    user: Dict[str, Any],
+    media_ids: Optional[List[str]] = None,
+    yenile: bool = False,
+) -> Dict[str, Any]:
+    """Kurumsal ekspertiz raporunun fotoğraflarını mevcut inspection_photo.read ile okur."""
+    from yerimebak_ai_v5.services import inspection_photo
+
+    ensure_workflow_schema_once()
+    conn = DatabaseConfig.get_connection()
+    try:
+        cursor = conn.cursor()
+        loaded = _load_owned_task(cursor, report_id, user, lock=True)
+        if "error" in loaded:
+            return loaded
+        row, data = loaded["row"], loaded["data"]
+        if not _task_is_open(row):
+            return _error("Gönderilmiş raporda kurumsal rapor okunamaz", 409)
+
+        cursor.execute(
+            """
+            SELECT * FROM report_media
+            WHERE report_id = %s AND category = 'corporate_report'
+              AND deleted_at IS NULL AND archived_at IS NULL
+            ORDER BY created_at ASC, id ASC
+            """,
+            (str(row["id"]),),
+        )
+        all_rows = [dict(r) for r in cursor.fetchall()]
+        by_id = {str(r["id"]): r for r in all_rows}
+
+        requested = [str(m).strip() for m in (media_ids or []) if str(m).strip()]
+        if requested:
+            if len(requested) > MAX_CORPORATE_READ_FILES:
+                return _error(f"Bir okumada en fazla {MAX_CORPORATE_READ_FILES} fotoğraf seçilebilir.", 400)
+            selected_rows: List[Dict[str, Any]] = []
+            seen: set[str] = set()
+            for mid in requested:
+                if mid in seen:
+                    continue
+                seen.add(mid)
+                item = by_id.get(mid)
+                if not item:
+                    return _error("Kurumsal rapor dosyası bulunamadı.", 404)
+                if not str(item.get("content_type") or "").startswith("image/"):
+                    return _error(PDF_UNSUPPORTED_MSG, 415)
+                selected_rows.append(item)
+        else:
+            image_rows = [r for r in all_rows if str(r.get("content_type") or "").startswith("image/")]
+            if not image_rows:
+                if all_rows:
+                    return _error(PDF_UNSUPPORTED_MSG, 415)
+                return _error("Okunacak kurumsal rapor fotoğrafı bulunamadı.", 404)
+            selected_rows = image_rows[:MAX_CORPORATE_READ_FILES]
+
+        selected_ids = [str(r["id"]) for r in selected_rows]
+        existing = data.get("kurumsal_okuma")
+        if (
+            not yenile
+            and isinstance(existing, dict)
+            and existing.get("media_ids") == selected_ids
+        ):
+            return {"success": True, "cached": True, "kurumsal_okuma": existing}
+
+        call_count = int(data.get("kurumsal_okuma_cagri_sayisi") or 0)
+        if call_count >= MAX_CORPORATE_READ_CALLS:
+            return _error(
+                f"Bu görev için rapordan okuma sınırı ({MAX_CORPORATE_READ_CALLS}) doldu; bilgileri elle girin.",
+                429,
+            )
+
+        try:
+            raw_files = [media_service.read_stored_media(r) for r in selected_rows]
+        except (media_service._MediaStorageError, OSError):
+            return _error("Kurumsal rapor dosyası depolamadan okunamadı. Lütfen tekrar deneyin.", 502)
+
+        try:
+            result = inspection_photo.read(raw_files)
+        except inspection_photo.PhotoError as exc:
+            if exc.status == 503:
+                return _error(READ_UNAVAILABLE_MSG, 503)
+            return _error(str(exc), exc.status)
+
+        scope = result.get("scope") if isinstance(result.get("scope"), dict) else {}
+        okuma = {
+            "media_ids": selected_ids,
+            "okundu_at": _now(),
+            "parts": result.get("parts") or {},
+            "tramer_amount": result.get("tramer_amount"),
+            "tramer_count": result.get("tramer_count"),
+            "bulgular": result.get("bulgular") or [],
+            "firma_adi": result.get("firma_adi"),
+            "rapor_tarihi": result.get("rapor_tarihi"),
+            "okunamayan_alanlar": result.get("okunamayan_alanlar") or [],
+            "model": scope.get("model"),
+            "cost_usd": scope.get("cost_usd"),
+        }
+        data["kurumsal_okuma"] = okuma
+        data["kurumsal_okuma_cagri_sayisi"] = call_count + 1
+
+        cursor.execute(
+            "UPDATE reports SET data = %s, updated_at = NOW() WHERE id = %s",
+            (Json(data), row["id"]),
+        )
+        _write_audit(
+            cursor,
+            "CORPORATE_REPORT_READ",
+            str(row["id"]),
+            user,
+            {
+                "media_ids": selected_ids,
+                "model": okuma["model"],
+                "cost_usd": okuma["cost_usd"],
+                "yenile": bool(yenile),
+                "call_count": call_count + 1,
+            },
+        )
+        conn.commit()
+        return {"success": True, "cached": False, "kurumsal_okuma": okuma}
     finally:
         DatabaseConfig.return_connection(conn)
 

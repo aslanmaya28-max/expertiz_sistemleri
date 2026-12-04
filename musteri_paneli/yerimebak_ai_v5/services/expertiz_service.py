@@ -507,7 +507,11 @@ def _customer_ai(ai: Any) -> Optional[Dict[str, Any]]:
     ai = _json_loads(ai, None)
     if not isinstance(ai, dict):
         return None
-    out = {k: v for k, v in ai.items() if k not in ("source", "official", "temporary", "marketReference")}
+    out = {k: v for k, v in ai.items() if k not in ("source", "official", "temporary", "marketReference", "kurumsalKarsilastirma")}
+    if isinstance(out.get("ekspertizDegerleme"), dict):
+        out["ekspertizDegerleme"] = {
+            k: v for k, v in out["ekspertizDegerleme"].items() if k != "kurumsalKarsilastirma"
+        }
     if isinstance(out.get("oneriler"), list):
         out["oneriler"] = [o for o in out["oneriler"] if not (isinstance(o, dict) and o.get("hedef") == "admin")]
     ref = ai.get("marketReference")

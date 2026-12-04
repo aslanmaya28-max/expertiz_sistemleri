@@ -84,15 +84,63 @@ class _KurumsalRaporKartiState extends State<_KurumsalRaporKarti> {
     final messenger = ScaffoldMessenger.of(context);
     final renk = context.renkler; // await sonrası bağlam kullanılmaz
     try {
-      await provider.kurumsalRaporYukle(bytes: bytes, dosyaAdi: ad);
+      final medya = await provider.kurumsalRaporYukle(bytes: bytes, dosyaAdi: ad);
       messenger.showSnackBar(SnackBar(
-        content: Text('Kurumsal rapor dosyaya eklendi'),
+        content: Text(medya.resimMi
+            ? 'Kurumsal rapor fotoğrafı eklendi. "Rapordan oku" ile bilgileri aktarabilirsiniz.'
+            : 'Kurumsal rapor dosyaya eklendi'),
         backgroundColor: renk.birincilMetin,
+        action: medya.resimMi && mounted
+            ? SnackBarAction(
+                label: 'Rapordan oku',
+                textColor: Colors.white,
+                onPressed: () {
+                  if (mounted) _rapordanOku();
+                },
+              )
+            : null,
       ));
     } catch (e) {
       messenger.showSnackBar(SnackBar(
           content: Text('Yüklenemedi: $e'),
           backgroundColor: renk.tehlike));
+    }
+  }
+
+  Future<void> _rapordanOku() async {
+    final provider = context.read<ExpertizProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final renk = context.renkler;
+    try {
+      final okuma = await provider.kurumsalRapordanOku();
+      if (!mounted) return;
+      final aktarilsin = await showDialog<bool>(
+        context: context,
+        builder: (_) => KurumsalOkumaDialog(
+          okuma: okuma,
+          mevcutParcalar: provider.adim4Model?.parcaDurumlari ?? const {},
+          mevcutTramerTutar: provider.adim1Model?.hasarKayitToplamTutar,
+          mevcutTramerAdet: provider.adim1Model?.hasarKayitAdet,
+        ),
+      );
+      if (aktarilsin == true && mounted) {
+        final sayi = provider.kurumsalOkumayiBosAlanlaraAktar(okuma);
+        final yeniOzet = provider.adim5Model?.kurumsalSonucOzeti ?? '';
+        if (_ozet.text != yeniOzet) {
+          _ozet.text = yeniOzet;
+        }
+        messenger.showSnackBar(SnackBar(
+          content: Text(sayi > 0
+              ? '$sayi boş alan rapordan aktarıldı. İşlemli parçalar için fotoğraf çekmeyi unutmayın.'
+              : 'Aktarılacak yeni boş alan bulunmadı; mevcut seçimleriniz korundu.'),
+          backgroundColor: renk.birincilMetin,
+        ));
+      }
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('Rapordan okunamadı: $e'),
+        backgroundColor: renk.tehlike,
+      ));
     }
   }
 
@@ -167,6 +215,9 @@ class _KurumsalRaporKartiState extends State<_KurumsalRaporKarti> {
     final duzenlenebilir = provider.duzenlenebilir;
     final yukleniyor =
         provider.yukleniyor(ExpertizProvider.bolumKurumsal, 'rapor');
+    final fotolar = provider.kurumsalFotograflar;
+    final yalnizPdfVar = raporlar.isNotEmpty && fotolar.isEmpty;
+    final okunuyor = provider.kurumsalOkunuyor;
 
     return Card(
       shape: RoundedRectangleBorder(
@@ -249,8 +300,27 @@ class _KurumsalRaporKartiState extends State<_KurumsalRaporKarti> {
                     icon: const Icon(LucideIcons.scanLine),
                     label: const Text('Kağıt Raporu Fotoğrafla'),
                   ),
+                  if (fotolar.isNotEmpty)
+                    FilledButton.tonalIcon(
+                      onPressed: (yukleniyor || okunuyor) ? null : _rapordanOku,
+                      icon: okunuyor
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(LucideIcons.sparkles),
+                      label: Text(okunuyor ? 'Okunuyor…' : 'Rapordan oku'),
+                    ),
                 ],
               ),
+            if (duzenlenebilir && yalnizPdfVar) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Sistemin okuması için raporun sayfalarını fotoğraflayın.',
+                style: TextStyle(fontSize: 12, color: context.renkler.metinIkincil),
+              ),
+            ],
             if (zorunlu) ...[
               const SizedBox(height: 16),
               TextField(
@@ -544,6 +614,201 @@ class _GonderimOzeti extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Kurumsal rapordan yapay zekâ ile okunan bilgilerin onay ve aktarım diyaloğu.
+class KurumsalOkumaDialog extends StatelessWidget {
+  final Map<String, dynamic> okuma;
+  final Map<String, String> mevcutParcalar;
+  final double? mevcutTramerTutar;
+  final int? mevcutTramerAdet;
+
+  const KurumsalOkumaDialog({
+    super.key,
+    required this.okuma,
+    this.mevcutParcalar = const {},
+    this.mevcutTramerTutar,
+    this.mevcutTramerAdet,
+  });
+
+  static String _parcaEtiket(String key) {
+    for (final p in BoyaKaportaListesi.parcalar) {
+      if (p.key == key) return p.label;
+    }
+    return key;
+  }
+
+  static String _tl(num? val) {
+    if (val == null) return '-';
+    return '${NumberFormat('#,###', 'tr_TR').format(val.round())} TL';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final renk = context.renkler;
+    final rawParts = okuma['parts'] is Map ? Map<String, dynamic>.from(okuma['parts'] as Map) : <String, dynamic>{};
+    final rawBulgular = okuma['bulgular'] is List ? (okuma['bulgular'] as List).whereType<Map>().toList() : <Map>[];
+    final okunamayanlar = okuma['okunamayan_alanlar'] is List
+        ? (okuma['okunamayan_alanlar'] as List).map((e) => e.toString()).toList()
+        : <String>[];
+    final firmaAdi = okuma['firma_adi']?.toString();
+    final raporTarihi = okuma['rapor_tarihi']?.toString();
+    final tramerTutar = okuma['tramer_amount'] is num ? okuma['tramer_amount'] as num : null;
+    final tramerAdet = okuma['tramer_count'] is num ? okuma['tramer_count'] as num : null;
+
+    return AlertDialog(
+      title: const Text('Kurumsal Rapordan Okunanlar'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: renk.uyari.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: renk.uyari.withValues(alpha: 0.5)),
+                ),
+                child: Text(
+                  'Yapay zekâ okudu; kontrol edip aktarın. Mevcut seçimlerinizin üzerine yazılmaz.',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: renk.uyari),
+                ),
+              ),
+              if (firmaAdi != null || raporTarihi != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  [
+                    if (firmaAdi != null && firmaAdi.isNotEmpty) 'Firma: $firmaAdi',
+                    if (raporTarihi != null && raporTarihi.isNotEmpty) 'Tarih: $raporTarihi',
+                  ].join(' • '),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ],
+              if (tramerTutar != null || tramerAdet != null) ...[
+                const SizedBox(height: 12),
+                const Text('Tramer Bilgisi', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                if (tramerTutar != null)
+                  _farkSatiri(
+                    context,
+                    'Tramer tutarı',
+                    _tl(tramerTutar),
+                    mevcutTramerTutar != null && mevcutTramerTutar!.round() != tramerTutar.round()
+                        ? _tl(mevcutTramerTutar)
+                        : null,
+                  ),
+                if (tramerAdet != null)
+                  _farkSatiri(
+                    context,
+                    'Tramer adedi',
+                    '${tramerAdet.toInt()}',
+                    mevcutTramerAdet != null && mevcutTramerAdet != tramerAdet.toInt()
+                        ? '$mevcutTramerAdet'
+                        : null,
+                  ),
+              ],
+              if (rawParts.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text('Boya / Kaporta (${rawParts.length} parça)',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                for (final entry in rawParts.entries)
+                  _parcaSatiri(context, entry.key, entry.value.toString()),
+              ],
+              if (rawBulgular.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text('Teknik Bulgular (${rawBulgular.length})',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                for (final b in rawBulgular)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text('• ${b['metin'] ?? ''}', style: const TextStyle(fontSize: 13)),
+                  ),
+              ],
+              if (okunamayanlar.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Okunamayan / belirsiz alanlar: ${okunamayanlar.map(_parcaEtiket).join(', ')}',
+                  style: TextStyle(fontSize: 12, color: renk.metinIkincil),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Vazgeç'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Boş alanlara aktar'),
+        ),
+      ],
+    );
+  }
+
+  Widget _parcaSatiri(BuildContext context, String key, String okunanDurum) {
+    final mevcut = mevcutParcalar[key];
+    final farkli = mevcut != null && mevcut.isNotEmpty && mevcut != okunanDurum;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(child: Text(_parcaEtiket(key), style: const TextStyle(fontSize: 13))),
+          if (farkli) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(
+                color: context.renkler.uyari.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                'Mevcut: ${ParcaDurumu.etiket(mevcut)}',
+                style: TextStyle(fontSize: 11, color: context.renkler.uyari, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: ParcaDurumu.renk(okunanDurum).withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              ParcaDurumu.etiket(okunanDurum),
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ParcaDurumu.renk(okunanDurum)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _farkSatiri(BuildContext context, String etiket, String okunan, String? mevcut) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(child: Text(etiket, style: const TextStyle(fontSize: 13))),
+          if (mevcut != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text('Mevcut: $mevcut',
+                  style: TextStyle(fontSize: 12, color: context.renkler.uyari, fontWeight: FontWeight.w600)),
+            ),
+          Text(okunan, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        ],
       ),
     );
   }

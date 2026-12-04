@@ -57,6 +57,8 @@ class ExpertizProvider extends ChangeNotifier {
   String _kurumsalFirma = '';
   String _kurumsalPaket = '';
   String? _redNedeni;
+  bool _kurumsalOkunuyor = false;
+  Map<String, dynamic>? _sonKurumsalOkuma;
   bool _duzenlenebilir = true;
   DateTime? _taslakKayitZamani;
   bool _taslakKaydediliyor = false;
@@ -101,6 +103,9 @@ class ExpertizProvider extends ChangeNotifier {
       .toList();
 
   List<RaporMedya> get kurumsalRaporlar => _medya.where((m) => m.kurumsalRaporMu).toList();
+  List<RaporMedya> get kurumsalFotograflar => kurumsalRaporlar.where((m) => m.resimMi).toList();
+  bool get kurumsalOkunuyor => _kurumsalOkunuyor;
+  Map<String, dynamic>? get sonKurumsalOkuma => _sonKurumsalOkuma;
 
   int get toplamFotograf => _medya.where((m) => m.kategori == RaporMedya.kategoriFoto).length;
 
@@ -437,6 +442,118 @@ class ExpertizProvider extends ChangeNotifier {
       _yuklenenler.remove(key);
       notifyListeners();
     }
+  }
+
+  /// Kurumsal rapor fotoğraflarını sunucuda yapay zekâ ile okur.
+  Future<Map<String, dynamic>> kurumsalRapordanOku({bool yenile = false}) async {
+    final fotolar = kurumsalFotograflar;
+    if (_gorevId == null || fotolar.isEmpty) {
+      throw Exception('Okunacak kurumsal rapor fotoğrafı bulunamadı.');
+    }
+    _kurumsalOkunuyor = true;
+    notifyListeners();
+    try {
+      final res = await _api.readCorporateReport(
+        _gorevId!,
+        mediaIds: fotolar.take(4).map((m) => m.id).toList(),
+        yenile: yenile,
+      );
+      final raw = res['kurumsal_okuma'];
+      if (raw is! Map) {
+        throw Exception('Okuma sonucu alınamadı.');
+      }
+      _sonKurumsalOkuma = Map<String, dynamic>.from(raw);
+      return _sonKurumsalOkuma!;
+    } finally {
+      _kurumsalOkunuyor = false;
+      notifyListeners();
+    }
+  }
+
+  /// Kurumsal rapordan okunan değerleri YALNIZ personelin boş bıraktığı alanlara aktarır.
+  /// Personelin seçtiği değerin üzerine yazılmaz.
+  int kurumsalOkumayiBosAlanlaraAktar(Map<String, dynamic> okuma) {
+    int aktarilan = 0;
+
+    // 1) Boya / kaporta parçaları (Adım 4)
+    final adim4 = _adim4Model;
+    final rawParts = okuma['parts'];
+    if (adim4 != null && rawParts is Map) {
+      final yeniParcalar = Map<String, String>.from(adim4.parcaDurumlari);
+      bool parcaDegisti = false;
+      for (final entry in rawParts.entries) {
+        final key = entry.key.toString();
+        final durum = entry.value?.toString() ?? '';
+        if (durum.isEmpty || !ParcaDurumu.secenekler.contains(durum)) continue;
+        final mevcut = yeniParcalar[key];
+        if (mevcut == null || mevcut.trim().isEmpty) {
+          yeniParcalar[key] = durum;
+          parcaDegisti = true;
+          aktarilan++;
+        }
+      }
+      if (parcaDegisti) {
+        updateAdim4(adim4.copyWith(parcaDurumlari: yeniParcalar));
+      }
+    }
+
+    // 2) Tramer tutar ve adedi (Adım 1)
+    final adim1 = _adim1Model;
+    if (adim1 != null) {
+      double? yeniTutar;
+      int? yeniAdet;
+      final okunanTutar = okuma['tramer_amount'];
+      if (adim1.hasarKayitToplamTutar == null && okunanTutar is num) {
+        yeniTutar = okunanTutar.toDouble();
+        aktarilan++;
+      }
+      final okunanAdet = okuma['tramer_count'];
+      if (adim1.hasarKayitAdet == null && okunanAdet is num) {
+        yeniAdet = okunanAdet.toInt();
+        aktarilan++;
+      }
+      if (yeniTutar != null || yeniAdet != null) {
+        updateAdim1(adim1.copyWith(
+          hasarKayitToplamTutar: yeniTutar,
+          hasarKayitAdet: yeniAdet,
+        ));
+      }
+    }
+
+    // 3) Kurumsal rapor tarihi ve sonuç özeti (Adım 5)
+    final adim5 = _adim5Model;
+    if (adim5 != null) {
+      DateTime? yeniTarih;
+      String? yeniOzet;
+      final rawTarih = okuma['rapor_tarihi']?.toString();
+      if (adim5.kurumsalRaporTarihi == null && rawTarih != null && rawTarih.isNotEmpty) {
+        final parsed = DateTime.tryParse(rawTarih);
+        if (parsed != null) {
+          yeniTarih = parsed;
+          aktarilan++;
+        }
+      }
+      final rawBulgular = okuma['bulgular'];
+      if ((adim5.kurumsalSonucOzeti ?? '').trim().isEmpty && rawBulgular is List && rawBulgular.isNotEmpty) {
+        final metinler = rawBulgular
+            .whereType<Map>()
+            .map((b) => (b['metin'] ?? '').toString().trim())
+            .where((m) => m.isNotEmpty)
+            .toList();
+        if (metinler.isNotEmpty) {
+          yeniOzet = metinler.map((m) => '• $m').join('\n');
+          aktarilan++;
+        }
+      }
+      if (yeniTarih != null || yeniOzet != null) {
+        updateAdim5(adim5.copyWith(
+          kurumsalRaporTarihi: yeniTarih,
+          kurumsalSonucOzeti: yeniOzet,
+        ));
+      }
+    }
+
+    return aktarilan;
   }
 
   Future<void> medyaSil(RaporMedya medya) async {
