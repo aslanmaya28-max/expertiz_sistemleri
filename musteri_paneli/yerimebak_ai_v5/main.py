@@ -196,7 +196,12 @@ async def lifespan(app: FastAPI):
             logger.info("[STARTUP] AI analysis worker loop started.")
         except Exception as e:
             logger.error(f"[STARTUP] AI worker could not start: {e}")
+    from yerimebak_ai_v5.services import google_play_service
+    iade_task = (asyncio.create_task(google_play_service.voided_loop())
+                 if google_play_service.configured() else None)
     yield
+    if iade_task is not None:
+        iade_task.cancel()
     logger.info("[SHUTDOWN] Cleaning up...")
     if ai_worker is not None:
         ai_worker.stop()

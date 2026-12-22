@@ -245,12 +245,9 @@ class _KrediEkraniState extends ConsumerState<KrediEkrani> {
                     'Google Play ile öde · ${seciliPaket.urun.price}',
                     yonetici.durum == SatinAlmaDurumu.krediYukleniyor
                         ? null
-                        : () async {
-                            ref.read(satinAlmaProvider).mesajiTemizle();
-                            await ref
-                                .read(odemeMagazasiProvider)
-                                .satinAl(seciliPaket.urun, v.hesapKimligi);
-                          },
+                        : () => ref
+                              .read(satinAlmaProvider)
+                              .satinAl(seciliPaket.urun, v.hesapKimligi),
                   ),
                   const SizedBox(height: Olcu.s8),
                   Text(

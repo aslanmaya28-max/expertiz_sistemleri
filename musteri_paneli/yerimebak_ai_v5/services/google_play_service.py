@@ -1,4 +1,5 @@
 """Google Play tüketilebilir krediler: doğrulama, tek yükleme ve iade uzlaştırması."""
+import asyncio
 import hashlib
 import hmac
 import json
@@ -28,6 +29,24 @@ class GooglePlayError(Exception):
 def simulation_enabled():
     return (os.getenv('GOOGLE_PLAY_SIMULATION', '').lower() in ('true', '1', 'yes')
             and not os.getenv('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON', '').strip())
+
+
+def configured():
+    return bool(os.getenv('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON', '').strip())
+
+
+async def voided_loop(interval_seconds=6 * 3600, first_delay=120):
+    """Play iadelerini düzenli eşitler: parası iade edilen kredi hesapta kalmaz. Birden çok sunucu
+    işlemi aynı anda çalıştırsa da kayıt kilidi ve durum denetimi tek düşüm yapar."""
+    await asyncio.sleep(first_delay)
+    while True:
+        try:
+            result = await asyncio.get_running_loop().run_in_executor(None, sync_voided_purchases)
+            if result.get('voided_count'):
+                logger.info('Google Play iade eşitlemesi: %s', result)
+        except Exception as exc:
+            logger.warning('Google Play iade eşitlemesi başarısız: %s', type(exc).__name__)
+        await asyncio.sleep(interval_seconds)
 
 
 def warn_simulation_config():

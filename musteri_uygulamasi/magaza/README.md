@@ -11,6 +11,11 @@ Sıra: `kapali-test-plani.md` → `listeleme.md` → `veri-guvenligi.md` → `ic
 
 ## Console'a yüklemeden önce
 
+- **Ekran görüntüleri yenilenmeli:** 04 numaralı görselde eski "Tavsiye alım fiyatı" yazıyor; uygulamada artık "Son teklif fiyatı".
+- **9 Kasım tarihli AAB'yi yüklemeyin:** 22 Aralık 2026 düzeltmelerini içermez; kalıcı anahtarla yeniden üretin.
+- **İlan siteleri:** uygulama ilan sayfasını telefonda açıp metnini okur. Sahibinden/arabam kullanım koşullarının buna izin verip vermediğini hukukçuya sorun; Play, başka hizmetin koşullarını ihlal eden uygulamayı kaldırabilir.
+- **Gizlilik ve KVKK metinleri** 22 Aralık'ta uygulama, Google Play ve yapay zekâ aktarımı için genişletildi; yurt dışı aktarım şartını hukukçu doğrulamalı.
+
 - Geliştirici hesabı (kurumsal ya da bireysel) açılmalı.
 - Play ürünleri (`paket1`, `paket5`, `paket10`) oluşturulup etkinleştirilmeli; Play hizmet hesabı JSON'u Render ortam değişkenine eklenmeli.
 - Canlıda inceleme hesabı açılıp yeterli kredi verilmeli; `uygulama-erisimi.md` içindeki köşeli alanlar gerçek bilgilerle doldurulmalı.

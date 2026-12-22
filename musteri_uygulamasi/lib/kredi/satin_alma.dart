@@ -144,7 +144,11 @@ class SatinAlmaYoneticisi extends ChangeNotifier {
   bool _kapandi = false;
 
   void baslat() {
-    if (_abonelik != null) return;
+    if (_abonelik != null) {
+      // Aynı açılışta yeniden giriş: yarım kalan ödeme varsa bu oturumla doğrulanır.
+      unawaited(magaza.geriYukle().catchError((Object _) {}));
+      return;
+    }
     try {
       _abonelik = magaza.satinAlmalar.listen(isle, onError: (Object _) {});
       // Önceki açılışta yarım kalan (tüketilmemiş) satın almalar akışa yeniden gelir.
@@ -159,6 +163,23 @@ class SatinAlmaYoneticisi extends ChangeNotifier {
     durum = d;
     mesaj = m;
     notifyListeners();
+  }
+
+  /// Ödeme ekranını açar. Açılamazsa (ör. önceki ödeme henüz yüklenmemiş) sessiz kalmaz, onu yükler.
+  Future<void> satinAl(ProductDetails urun, String hesapKimligi) async {
+    mesajiTemizle();
+    var acildi = false;
+    try {
+      acildi = await magaza.satinAl(urun, hesapKimligi);
+    } catch (_) {
+      // Eklenti hatasının teknik metni müşteriye gösterilmez.
+    }
+    if (acildi || _kapandi) return;
+    _bildir(
+      SatinAlmaDurumu.hata,
+      'Google Play ödeme ekranı açılamadı. Tekrar deneyin; önceki bir ödemeniz varsa kredisi birazdan yüklenir.',
+    );
+    await magaza.geriYukle().catchError((Object _) {});
   }
 
   void mesajiTemizle() => _bildir(SatinAlmaDurumu.bos, null);

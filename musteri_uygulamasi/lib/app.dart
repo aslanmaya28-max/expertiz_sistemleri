@@ -93,7 +93,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final link = s.uri.queryParameters['link'] ?? '';
           return paylasimdanLink(link) == null
               ? const AnalizBaslatEkrani()
-              : IlanOkunuyorEkrani(link);
+              : IlanOkunuyorEkrani(link, key: ValueKey(link));
         },
       ),
       GoRoute(path: '/analiz/form', builder: (_, _) => const AracFormuEkrani()),

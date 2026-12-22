@@ -1,6 +1,6 @@
 # Veri güvenliği — Console cevapları
 
-5 Kasım 2026 kod incelemesine göre hazırlanmış, 9 Kasım 2026'da yeniden kontrol edilmiştir: uygulamada fotoğraf/ekran görüntüsü yükleme yok (yalnız web sitesinde), medya izinleri manifestte kaldırılmış durumda. Raporlarım'daki "Sil" raporu kullanıcının listesinden kaldırır; kayıt doğrulama ve muhasebe için sunucuda tutulur (hesap silme akışı ayrıdır). Kapsam: bu Android sürümü; web sitesindeki farklı akışlar otomatik olarak bu sürümün özelliği sayılmaz. Formu göndermeden önce üretim sunucusunun fiilî saklama/sağlayıcı sözleşmelerini ve gizlilik metnini bu envanterle eşleştirin.
+22 Aralık 2026'da kodla yeniden eşleştirildi: uygulamada **ilan ekran görüntüsü yükleme var** (müşteri Android fotoğraf seçicisinden 1–4 görüntü seçer; medya izni istenmez). Bu yüzden Fotoğraflar beyanı **Evet** olmalıdır. Raporlarım'daki "Sil" raporu kullanıcının listesinden kaldırır; kayıt doğrulama ve muhasebe için sunucuda tutulur (hesap silme akışı ayrıdır). Kapsam: bu Android sürümü; web sitesindeki farklı akışlar otomatik olarak bu sürümün özelliği sayılmaz. Formu göndermeden önce üretim sunucusunun fiilî saklama/sağlayıcı sözleşmelerini ve gizlilik metnini bu envanterle eşleştirin.
 
 ## Genel cevaplar
 
@@ -21,9 +21,10 @@
 | Kişisel bilgiler → Kullanıcı kimlikleri | Evet | Hesap yönetimi, güvenlik, satın almayı hesaba bağlama | Oturum ve Play için bulanıklaştırılmış hesap kimliği; saklanır |
 | Finansal bilgiler → Satın alma geçmişi | Evet | Uygulama işlevleri, sahtekârlığı önleme, hesap yönetimi | Kredi satın alınırsa; ürün/satın alma doğrulaması ve kredi hareketleri saklanır |
 | Uygulama etkinliği → Kullanıcı tarafından oluşturulan diğer içerikler | Evet | Uygulama işlevleri | Araç bilgileri, ilan linki/metni, hasar/kaporta beyanı ve üretilen rapor; analiz isteğe bağlı, sonuç sunucuda saklanır |
+| Fotoğraflar ve videolar → Fotoğraflar | Evet | Uygulama işlevleri (ilandaki araç bilgisini okuma) | İsteğe bağlı; yalnız müşterinin seçtiği görüntüler. YerimeBak sunucusunda saklanmaz, okunması için yapay zekâ sağlayıcısına iletilir: **paylaşılıyor** olarak da işaretleyin |
 | Cihaz veya diğer kimlikler | Evet | Güvenlik, kötüye kullanımı önleme | API ağ kayıtlarında IP; Google Play satın alma doğrulama kimlikleri. Reklam kimliği SDK'sı yok |
 
-Parola kimlik doğrulama amacıyla sunucuya gider, uygulamada kaydedilmez; sunucuda parola özeti saklanır. Kart numarası/banka hesabı uygulama tarafından alınmaz; dijital krediyi Google Play, fiziksel ekspertiz hizmeti açıldığında onun ödemesini PayTR alır. Cihaz konumu, kamera, rehber, mikrofon, fotoğraf galerisi, sağlık, reklam kimliği veya reklam/analitik SDK'sı bu sürümde yoktur. Bildirim listesi API'den okunur; push SDK'sı yoktur.
+Parola kimlik doğrulama amacıyla sunucuya gider, uygulamada kaydedilmez; sunucuda parola özeti saklanır. Kart numarası/banka hesabı uygulama tarafından alınmaz; dijital krediyi Google Play, fiziksel ekspertiz hizmeti açıldığında onun ödemesini PayTR alır. Cihaz konumu, kamera, rehber, mikrofon, galerinin tamamına erişim, sağlık, reklam kimliği veya reklam/analitik SDK'sı bu sürümde yoktur. Bildirim listesi API'den okunur; push SDK'sı yoktur.
 
 ## Yerinde ekspertiz açıldığında ek beyanlar
 
@@ -40,7 +41,7 @@ Kod: `lib/hizmetler/talep_ekrani.dart`, `hizmet_api.dart`, `odeme_ekrani.dart`, 
 ## Aktarım ve “paylaşım” alanı
 
 - YerimeBak API'si: hesap, araç/ilan, analiz, satın alma doğrulaması ve rapor işlemleri; birinci taraf sunucu.
-- OpenRouter ve seçilen model sağlayıcısı: ilan linki/metni ve araç analizi girdileri işlenir. Kullanıcının yapıştırdığı ilan metni kişisel bilgi içerebilir; “hiç kişisel veri gitmez” beyanı verilmemelidir. Sunucunun model istemi rapor üretmek içindir; hesaba ait parola modele gönderilmez.
+- OpenRouter ve seçilen model sağlayıcısı: ilan linki/metni, yüklenen ilan ekran görüntüleri ve araç analizi girdileri işlenir. Kullanıcının yapıştırdığı ilan metni kişisel bilgi içerebilir; “hiç kişisel veri gitmez” beyanı verilmemelidir. Sunucunun model istemi rapor üretmek içindir; hesaba ait parola modele gönderilmez.
 - Google Play: ürün/satın alma bilgileri ve bulanıklaştırılmış hesap kimliği; ödeme ve satın alma doğrulama. Kullanıcı başka uygulamaya kopyala/paylaş düğmesini kullanırsa seçtiği içerik kullanıcı eylemiyle aktarılır.
 - Üçüncü taraf ilan sitesi: ilan okuma için WebView isteği; site IP/çerez gibi bilgileri kendi politikasına göre işleyebilir. Reklam izleme amacıyla SDK kurulmaz.
 

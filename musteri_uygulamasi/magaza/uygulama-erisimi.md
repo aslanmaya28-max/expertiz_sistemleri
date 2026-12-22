@@ -11,6 +11,7 @@ E-posta: [GERÇEK İNCELEME HESABINI BURAYA YAZIN]
 Şifre: [GERÇEK İNCELEME ŞİFRESİNİ BURAYA YAZIN]
 Girişte tek kullanımlık kod veya iki adımlı doğrulama yoktur.
 Ana sayfa → Son raporlar / Raporlarım ile kayıtlı örnek raporu açabilirsiniz.
+Raporun altındaki "Bu raporda hata bildir" bağlantısı destek e-postası taslağı açar.
 PDF rapor düğmesi raporu indirip cihazdaki PDF görüntüleyicide açar.
 Yeni araç analizi için Bilgileri elle girin seçeneğini kullanabilirsiniz.
 Kredi ekranı Google Play ürünlerini gösterir; örnek rapor ve analiz incelemesi için hesabın mevcut kredisi kullanılabilir.
