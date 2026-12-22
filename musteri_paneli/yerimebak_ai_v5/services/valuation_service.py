@@ -67,7 +67,7 @@ def normalize_url(url: str) -> str:
 
 
 LOW_CONFIDENCE_VERDICT = "EK DOĞRULAMA GEREKLİ"
-LOW_CONFIDENCE_FLAGS = ("az_emsal", "genis_aralik")
+LOW_CONFIDENCE_FLAGS = ("az_emsal", "genis_aralik", "nadir_arac")
 
 
 def _kalem_metni(k: Dict[str, Any]) -> str:

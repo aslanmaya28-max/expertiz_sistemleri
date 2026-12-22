@@ -84,3 +84,32 @@ def test_uzun_sayfa_kisalir_ve_telefon_silinir():
     uzun = "menü satırı\n" * 3000 + SAYFA
     kisa = extract.compact(uzun)
     assert len(kisa) <= extract.MAX_MODEL_TEXT and "Değişen Parçalar" in kisa and "0532" not in kisa
+
+
+def _parcalar(metin):
+    return {k: v["deger"] for k, v in extract.declared_fields(metin).items()}
+
+
+def test_parca_adi_durumdan_once_yaziyorsa_kaymaz():
+    assert _parcalar("Motor Kaputu\nBoyalı\nTavan\nOrijinal\nSol Ön Kapı\nDeğişen\nSağ Ön Kapı\nOrijinal") == {
+        "parts.kaput": "boyali", "parts.solOnKapi": "degisen"}
+    # Belirsiz düzende yalnız açık "... Parçalar" başlığı sayılır.
+    assert _parcalar("Arka Tampon\nOrijinal\nBoyalı\nTavan\nDeğişen Parçalar\nMotor Kaputu") == {"parts.kaput": "degisen"}
+
+
+def test_uzun_metinde_boya_bolumu_kaybolmaz():
+    uzun = "\n".join(["m" * 150] * 130) + "\nBoyalı Parçalar\nTavan\n"
+    kisa = extract.compact(uzun)
+    assert "Boyalı Parçalar\nTavan" in kisa and len(kisa) <= extract.MAX_MODEL_TEXT
+
+
+def test_marka_yazimi_ve_g_kodu():
+    assert rare_vehicles.names({"brand": "Mercedes - Benz", "model": "G Serisi"})[1] == "G Class"
+    assert rare_vehicles.version_code("Mercedes-Benz", "G Serisi 63 AMG") == "63"
+    assert rare_vehicles.version_code("Mercedes-Benz", "mercedes-benz-g-serisi-g-350-d") == "350"
+
+
+def test_nadir_arac_bes_emsalle_de_dusuk_guven():
+    from yerimebak_ai_v5.services.valuation_service import confidence_level
+
+    assert confidence_level(80, [{"kod": "nadir_arac"}]) == "dusuk"

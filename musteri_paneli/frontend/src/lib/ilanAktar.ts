@@ -10,7 +10,8 @@ export interface AktarilanIlan { link: string; metin: string }
 
 /** İlan sayfasında çalışacak yer imi kodu. */
 export function yerImiKodu(siteKoku: string): string {
-  const hedef = JSON.stringify(`${siteKoku}/arac-analiz#ilan=`);
+  // "#" yer imi adresini bölebilir; kodda \\x23 olarak yazılır.
+  const hedef = JSON.stringify(`${siteKoku}/arac-analiz#ilan=`).replace("#", "\\x23");
   return "javascript:(function(){" +
     "if(!/(^|\\.)(sahibinden|arabam)\\.com$/.test(location.hostname)){alert('Önce Sahibinden ya da arabam.com ilan sayfasını açın.');return}" +
     `var d=encodeURIComponent(JSON.stringify({u:location.href,t:document.body.innerText.slice(0,${METIN_SINIRI})}));` +

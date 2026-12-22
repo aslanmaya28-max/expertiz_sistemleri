@@ -285,7 +285,7 @@ def labeled_fields(text):
 MAX_MODEL_TEXT = 8000
 _PHONE = re.compile(r"(?<!\d)(?:\+?90[\s.\-]?)?\(?0?5\d{2}\)?[\s.\-]?\d{3}[\s.\-]?\d{2}[\s.\-]?\d{2}(?!\d)")
 # Sayfanın araç bilgisi içeren yerleri (tüm sayfa kopyalandığında menü ve reklamlar da gelir)
-_ANCHORS = ("ilan no", "marka", "boyali", "degisen", "tramer")
+_ANCHORS = ("ilan no", "boyali", "degisen", "tramer", "marka")
 
 _PART_NAMES = {"motor kaputu": "kaput", "kaput": "kaput", "bagaj": "bagajKapagi", "bagaj kapagi": "bagajKapagi",
                "arka kaput": "bagajKapagi", "tavan": "tavan", "on tampon": "onTampon", "arka tampon": "arkaTampon"}
@@ -301,18 +301,23 @@ def compact(text, limit=MAX_MODEL_TEXT):
     if len(text) <= limit:
         return text
     lines = text.splitlines()
-    keep, size = set(range(min(40, len(lines)))), 0  # başlık ve fiyat en üsttedir
-    for i, line in enumerate(lines):
-        if any(a in web.fold(line) for a in _ANCHORS):
-            keep.update(range(max(0, i - 5), min(len(lines), i + 30)))
-    keep.update(range(40, min(len(lines), 120)))
-    out = []
-    for i in sorted(keep):
+    folded = [web.fold(line) for line in lines]
+    # Önem sırası: başlık/fiyat, boya-değişen-tramer, özellik listesi, sonra sayfanın başı.
+    order = list(range(min(25, len(lines))))
+    for anchor in _ANCHORS:
+        for i, line in enumerate(folded):
+            if anchor in line:
+                order.extend(range(max(0, i - 3), min(len(lines), i + 20)))
+    order.extend(range(len(lines)))
+    keep, size = set(), 0
+    for i in order:
+        if i in keep:
+            continue
+        if size + len(lines[i]) + 1 > limit:
+            continue
+        keep.add(i)
         size += len(lines[i]) + 1
-        if size > limit:
-            break
-        out.append(lines[i])
-    return "\n".join(out)
+    return "\n".join(lines[i] for i in sorted(keep))
 
 
 def declared_fields(text):
@@ -320,23 +325,39 @@ def declared_fields(text):
 
     Yalnız tam başlık satırı ("Boyalı Parçalar", "Değişen") ve altındaki tam parça adı satırları sayılır.
     """
-    out, status, found = {}, None, {}
+    out, found, rows = {}, {}, []
     for raw in (text or "").splitlines():
         line = web.fold(raw).strip(" \t•·*-–")
         if not line:
             continue
         head, _, rest = line.partition(":")
-        head = re.sub(r"\s*parca(?:lar|lari)?$", "", head.strip())
-        if head in _HEADINGS:
-            status = _HEADINGS[head]
-            names = [n.strip(" .") for n in rest.split(",") if n.strip()]
+        name = re.sub(r"\s*parca(?:lar|lari)?$", "", head.strip())
+        if name in _HEADINGS:
+            rows.append(("durum", name, name != head.strip(), [n.strip(" .") for n in rest.split(",")]))
         else:
-            names = [line]
-            if line not in _PART_NAMES:
-                status = None
-        for name in names:
-            if status and name in _PART_NAMES:
-                found.setdefault(_PART_NAMES[name], set()).add(status)
+            rows.append(("parca" if line in _PART_NAMES else "diger", line, False, []))
+    headings = [i for i, row in enumerate(rows) if row[0] == "durum"]
+    after_part = [i > 0 and rows[i - 1][0] == "parca" for i in headings]
+    if headings and all(after_part):
+        # "Motor Kaputu / Boyalı / Tavan / Orijinal": her durum kendinden önceki parçaya aittir.
+        for i in headings:
+            if _HEADINGS[rows[i][1]]:
+                found.setdefault(_PART_NAMES[rows[i - 1][1]], set()).add(_HEADINGS[rows[i][1]])
+    else:
+        # İlk durumdan önce parça adı varsa düzen belirsizdir: yalnız "... Parçalar" başlıkları sayılır.
+        explicit_only = bool(after_part) and after_part[0]
+        status = None
+        for kind, name, explicit, inline in rows:
+            if kind == "durum":
+                status = _HEADINGS[name] if explicit or not explicit_only else None
+                names = inline
+            elif kind == "parca":
+                names = [name]
+            else:
+                status, names = None, []
+            for part in names:
+                if status and part in _PART_NAMES:
+                    found.setdefault(_PART_NAMES[part], set()).add(status)
     for key, statuses in found.items():
         # "Lokal boyalı" boyalı listesinde de yazabilir; değişen her ikisinden önceliklidir.
         best = next(s for s in ("degisen", "lokal_boyali", "boyali") if s in statuses)
