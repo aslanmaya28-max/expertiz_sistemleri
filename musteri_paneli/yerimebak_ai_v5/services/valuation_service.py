@@ -67,7 +67,7 @@ def normalize_url(url: str) -> str:
 
 
 LOW_CONFIDENCE_VERDICT = "EK DOĞRULAMA GEREKLİ"
-LOW_CONFIDENCE_FLAGS = ("az_emsal", "genis_aralik")
+LOW_CONFIDENCE_FLAGS = ("az_emsal", "genis_aralik", "nadir_arac")
 
 
 def _kalem_metni(k: Dict[str, Any]) -> str:
@@ -555,7 +555,8 @@ def _legacy_prefill_from_link(url: str) -> Dict[str, Any]:
 
 SAHIBINDEN_PASTE_MESSAGE = (
     "Sahibinden ilanını linkten okuyamıyoruz. Telefondaysanız ilanın fiyat ve özellikler kısmının ekran "
-    "görüntüsünü yükleyin; bilgisayardaysanız ilan metnini kopyalayıp aşağıdaki kutuya yapıştırın."
+    "görüntüsünü yükleyin; bilgisayardaysanız ilan metnini kopyalayıp aşağıdaki kutuya yapıştırın. "
+    "Her seferinde uğraşmamak için aşağıdaki \"Tek dokunuşla aktarma\"yı bir kez kurun."
 )
 
 

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { tekrarliIstek } from "@/lib/tekrarliIstek";
 import DegerlemeSonucu from "@/bilesenler/DegerlemeSonucu";
 import EkspertizFotografi from "@/bilesenler/EkspertizFotografi";
+import IlanAktarDugmesi from "@/bilesenler/IlanAktarDugmesi";
+import { METIN_SINIRI, aktarimiAl, aktarimiSakla } from "@/lib/ilanAktar";
 import BilgiBaloncugu from "@/bilesenler/BilgiBaloncugu";
 import IlkKullanimRehberi, { RehberYuvasi } from "@/bilesenler/IlkKullanimRehberi";
 import { fotoOnDolum } from "@/lib/ekspertizFotografi";
@@ -80,7 +82,7 @@ export default function AracAnalizSayfasi() {
   async function panodanYapistir() {
     try {
       const metin = await navigator.clipboard.readText();
-      if (metin.trim()) setListingText(metin.slice(0, 8000));
+      if (metin.trim()) setListingText(metin.slice(0, METIN_SINIRI));
     } catch {
       metinKutusu.current?.focus();
     }
@@ -130,6 +132,30 @@ export default function AracAnalizSayfasi() {
     getCreditBalance().then((b) => setBakiye(b.credits)).catch(() => undefined);
   }, [user]);
 
+  // "YerimeBak'a aktar" yer imiyle gelen ilan: girişten sonra forma doldurulur.
+  useEffect(() => {
+    const oku = () => {
+      aktarimiSakla();
+      if (!user) return;
+      const ilan = aktarimiAl();
+      if (!ilan) return;
+      setSonuc(null);
+      setHata(null);
+      setBusy("prefill");
+      setForm((f) => ({ ...f, link: ilan.link }));
+      setListingText(ilan.metin);
+      prefillValuationText(ilan.metin)
+        .then((res) => applyPrefill({ ...res, url: ilan.link }))
+        .catch((err) => setHata({ message: err instanceof Error ? err.message : "İlan aktarılamadı" }))
+        .finally(() => setBusy(null));
+    };
+    oku();
+    window.addEventListener("hashchange", oku);
+    return () => window.removeEventListener("hashchange", oku);
+    // applyPrefill yalnız durum güncelleyicilerini kullanır
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
   const originKey = (key: string) => (({ gear: "transmission", tramer: "tramer_amount" } as Record<string, string>)[key] || key);
   const clearOrigin = (key: string) => setOrigins((o) => {
     const next = { ...o };
@@ -158,7 +184,7 @@ export default function AracAnalizSayfasi() {
     const source = origins[originKey(key)];
     if (!source) return null;
     return <span className={`ml-2 inline-block rounded px-1.5 py-0.5 text-xs ${source.dogrulandi ? "bg-green-50 text-green-800" : "bg-yellow-50 text-yellow-800"}`}>
-      {source.kaynak === "ekspertiz_raporu" ? "Ekspertiz raporundan — kontrol edin" : source.dogrulandi ? (source.kaynak === "ilan_metni" ? "İlan metninden alındı" : "İlandan alındı") : source.kaynak === "link_kelimeleri" ? "Linkten tahmin — kontrol edin" : "Kayıtlı bilgi — kontrol edin"}
+      {source.kaynak === "ekspertiz_raporu" ? "Ekspertiz raporundan — kontrol edin" : source.dogrulandi ? (source.kaynak === "ilan_metni" ? "İlan metninden alındı" : "İlandan alındı") : source.kaynak === "link_kelimeleri" ? "Linkten tahmin — kontrol edin" : source.kaynak === "ilan_metni" ? "İlan metninden — kontrol edin" : "Kayıtlı bilgi — kontrol edin"}
     </span>;
   }
 
@@ -225,7 +251,7 @@ export default function AracAnalizSayfasi() {
     setHata(null);
     try {
       const res = await prefillValuationScreenshot(dosyalar);
-      if (res.metin) setListingText(res.metin.slice(0, 8000));
+      if (res.metin) setListingText(res.metin.slice(0, METIN_SINIRI));
       applyPrefill(res);
     } catch (err) {
       setHata({ message: err instanceof Error ? err.message : "Ekran görüntüsü okunamadı" });
@@ -378,6 +404,7 @@ export default function AracAnalizSayfasi() {
                 </button>
               </div>
             )}
+            <IlanAktarDugmesi />
             {prefillMsg && (
               <p className={yapistirUyarisi ? "mt-3 rounded-lg bg-yellow-50 p-3 text-sm font-medium text-yellow-900" : "mt-2 text-sm text-metin-ikincil"}>
                 {prefillMsg}
@@ -390,7 +417,7 @@ export default function AracAnalizSayfasi() {
                   Telefonda metin seçilemiyorsa yukarıdaki &quot;Ekran görüntüsü yükle&quot; ile devam edin. Bilgisayarda: ilandaki fiyattan açıklamanın sonuna kadar seçip kopyalayın, buraya yapıştırın.
                 </p>
               )}
-              <textarea ref={metinKutusu} aria-label="İlan metni" maxLength={8000} rows={6} value={listingText}
+              <textarea ref={metinKutusu} aria-label="İlan metni" maxLength={METIN_SINIRI} rows={6} value={listingText}
                 onChange={(e) => setListingText(e.target.value)} className={`${input} mt-3`} placeholder="İlandaki araç bilgilerini ve açıklamayı buraya yapıştırın." />
               <div className="mt-2 flex flex-wrap gap-2">
                 {panoVar && (

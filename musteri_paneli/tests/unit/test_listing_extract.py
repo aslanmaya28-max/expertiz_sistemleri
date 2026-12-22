@@ -181,7 +181,7 @@ def test_endpoints_daily_limit_and_payload(api, monkeypatch):
         assert r.status_code == 200
     assert api.get('/valuation/prefill', params={"url": URL}).status_code == 429
     assert api.post('/valuation/prefill-text', json={"text": TEXT}).status_code == 429
-    assert api.post('/valuation/prefill-text', json={"text": "a" * 8001}).status_code == 422
+    assert api.post('/valuation/prefill-text', json={"text": "a" * 60001}).status_code == 422
     assert api.post('/valuation/prefill-text', json={"text": "  "}).status_code == 422
     assert len(consumed) == 22
 

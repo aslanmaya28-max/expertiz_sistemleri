@@ -255,6 +255,7 @@ def labeled_fields(text):
     if seri:
         found["model"] = seri.group(1).strip()
         found["package"] = (seri.group(2).strip() + " " + found.get("package", "")).strip()
+    found["brand"] = re.sub(r"(?i)^mercedes\s*-\s*benz$", "Mercedes-Benz", found["brand"].strip())  # katalog yazımı
     out = {}
     for key, value in found.items():
         if key == "price":
@@ -281,9 +282,123 @@ def labeled_fields(text):
     return out
 
 
+MAX_MODEL_TEXT = 8000
+_PHONE = re.compile(r"(?<!\d)(?:\+?90[\s.\-]?)?\(?0?5\d{2}\)?[\s.\-]?\d{3}[\s.\-]?\d{2}[\s.\-]?\d{2}(?!\d)")
+# Sayfanın araç bilgisi içeren yerleri (tüm sayfa kopyalandığında menü ve reklamlar da gelir)
+_ANCHORS = ("ilan no", "boyali", "degisen", "tramer", "marka")
+
+_PART_NAMES = {"motor kaputu": "kaput", "kaput": "kaput", "bagaj": "bagajKapagi", "bagaj kapagi": "bagajKapagi",
+               "arka kaput": "bagajKapagi", "tavan": "tavan", "on tampon": "onTampon", "arka tampon": "arkaTampon"}
+_PART_NAMES.update({web.fold(label): key for key, label in PART_LABELS.items()})
+# Bölüm başlığı -> parça durumu (None: orijinal/belirtilmemiş; altındaki adlar işlenmez)
+_HEADINGS = {"lokal boyali": "lokal_boyali", "boyali": "boyali", "degisen": "degisen", "degismis": "degisen",
+             "orijinal": None, "belirtilmemis": None}
+
+
+def compact(text, limit=MAX_MODEL_TEXT):
+    """Telefon numaraları atılır; çok uzun sayfada araç bilgisi içeren bölümler seçilir."""
+    text = _PHONE.sub("", text or "")
+    if len(text) <= limit:
+        return text
+    lines = text.splitlines()
+    folded = [web.fold(line) for line in lines]
+    # Önem sırası: başlık/fiyat, boya-değişen-tramer, özellik listesi, sonra sayfanın başı.
+    order = list(range(min(25, len(lines))))
+    for anchor in _ANCHORS:
+        for i, line in enumerate(folded):
+            if anchor in line:
+                order.extend(range(max(0, i - 3), min(len(lines), i + 20)))
+    order.extend(range(len(lines)))
+    keep, size = set(), 0
+    for i in order:
+        if i in keep:
+            continue
+        if size + len(lines[i]) + 1 > limit:
+            continue
+        keep.add(i)
+        size += len(lines[i]) + 1
+    return "\n".join(lines[i] for i in sorted(keep))
+
+
+def declared_fields(text):
+    """Boya/değişen bölümü ve tramer satırı kesin kuralla okunur (yapay zekâ gerekmez).
+
+    Yalnız tam başlık satırı ("Boyalı Parçalar", "Değişen") ve altındaki tam parça adı satırları sayılır.
+    """
+    out, found, rows = {}, {}, []
+    for raw in (text or "").splitlines():
+        line = web.fold(raw).strip(" \t•·*-–")
+        if not line:
+            continue
+        head, _, rest = line.partition(":")
+        name = re.sub(r"\s*parca(?:lar|lari)?$", "", head.strip())
+        if name in _HEADINGS:
+            rows.append(("durum", name, name != head.strip(), [n.strip(" .") for n in rest.split(",")]))
+        else:
+            rows.append(("parca" if line in _PART_NAMES else "diger", line, False, []))
+    headings = [i for i, row in enumerate(rows) if row[0] == "durum"]
+    after_part = [i > 0 and rows[i - 1][0] == "parca" for i in headings]
+    if headings and all(after_part):
+        # "Motor Kaputu / Boyalı / Tavan / Orijinal": her durum kendinden önceki parçaya aittir.
+        for i in headings:
+            if _HEADINGS[rows[i][1]]:
+                found.setdefault(_PART_NAMES[rows[i - 1][1]], set()).add(_HEADINGS[rows[i][1]])
+    else:
+        # İlk durumdan önce parça adı varsa düzen belirsizdir: yalnız "... Parçalar" başlıkları sayılır.
+        explicit_only = bool(after_part) and after_part[0]
+        status = None
+        for kind, name, explicit, inline in rows:
+            if kind == "durum":
+                status = _HEADINGS[name] if explicit or not explicit_only else None
+                names = inline
+            elif kind == "parca":
+                names = [name]
+            else:
+                status, names = None, []
+            for part in names:
+                if status and part in _PART_NAMES:
+                    found.setdefault(_PART_NAMES[part], set()).add(status)
+    for key, statuses in found.items():
+        # "Lokal boyalı" boyalı listesinde de yazabilir; değişen her ikisinden önceliklidir.
+        best = next(s for s in ("degisen", "lokal_boyali", "boyali") if s in statuses)
+        out["parts." + key] = field(best, "ilan_metni")
+
+    folded = "\n".join(web.fold(x).strip() for x in (text or "").splitlines() if x.strip())
+    label = r"^(?:toplam )?tramer(?: tutari| kaydi)?[ \t]*[:\-]?\s*"
+    amounts = {int(a.replace(".", "")) for a in re.findall(label + r"(\d[\d.]*)\s*(?:tl|₺)", folded, re.M)}
+    if len(amounts) == 1:
+        out["tramer_amount"] = field(amounts.pop(), "ilan_metni")
+    elif not amounts and re.search(label + r"yok\b", folded, re.M):
+        out["tramer_amount"] = field(0, "ilan_metni")
+    return out
+
+
+def standalone_price(text):
+    """Etiketsiz fiyat satırı ("1.250.000 TL"): ilan sayfasında başlığın hemen altındadır."""
+    for line in (text or "").splitlines():
+        match = re.fullmatch(r"\s*(\d{1,3}(?:\.\d{3})+)\s*(?:TL|₺)\s*", line)
+        if match:
+            number = int(match.group(1).replace(".", ""))
+            if 50_000 <= number <= 200_000_000:
+                return number
+    return None
+
+
+def _rules(text):
+    """Metinden kesin kurallarla okunan alanlar; yalnız ilan özellik listesi tanınırsa fiyat da alınır."""
+    fields = labeled_fields(text)
+    if fields and "price" not in fields:
+        price = standalone_price(text)
+        if price:
+            fields["price"] = field(price, "ilan_metni", False)
+    fields.update(declared_fields(text))
+    return fields
+
+
 def from_text(text):
+    text = _PHONE.sub("", text or "")
     if not os.getenv("OPENROUTER_API_KEY"):
-        labeled = labeled_fields(text)
+        labeled = _rules(text)
         il = konum_satirindan_il(text)
         if il and "location" not in labeled:
             labeled["location"] = field(il, "ilan_metni")
@@ -291,11 +406,17 @@ def from_text(text):
             return response(labeled)
         return {**response({}), "message": "İlan metninden çıkarım şu anda kullanılamıyor; bilgileri elle girin."}
     try:
-        result = _extract(text, is_link=False)
+        result = _extract(compact(text), is_link=False)
         logger.info("[İLAN ÇIKARIM] metin cost_usd=%s", result.get("cost", 0))
         fields = verify(result.get("data"), text, "ilan_metni")
-        fields.update(labeled_fields(text))  # etiket satırları yapay zekânın eşlemesinden önce gelir
+        rules = _rules(text)  # etiket satırları yapay zekânın eşlemesinden önce gelir
+        if "price" in fields and not rules.get("price", {}).get("dogrulandi", True):
+            del rules["price"]  # etiketsiz satırdan tahmin, doğrulanmış yapay zekâ okumasının önüne geçmez
+        fields.update(rules)
         return response(fields)
     except Exception as exc:
         logger.warning("[İLAN ÇIKARIM] metin başarısız: %s", type(exc).__name__)
+        rules = _rules(text)
+        if rules:
+            return response(rules)
         return {**response({}), "message": "Metin okunamadı; tekrar deneyin veya bilgileri elle girin."}
