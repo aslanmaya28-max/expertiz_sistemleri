@@ -154,6 +154,7 @@ class _IlanOkunuyorEkraniState extends ConsumerState<IlanOkunuyorEkrani> {
   static const _sayfayiGosterme = Duration(seconds: 8),
       _vazgec = Duration(seconds: 75);
   WebViewController? web;
+  String? site;
   Timer? yoklama;
   final sure = Stopwatch();
   _Asama asama = _Asama.aciliyor;
@@ -196,21 +197,22 @@ class _IlanOkunuyorEkraniState extends ConsumerState<IlanOkunuyorEkrani> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
-          onNavigationRequest: (r) {
-            final s = Uri.tryParse(r.url)?.scheme;
-            // Uygulama açma (intent://, sahibinden://) ve dosya adresleri engellenir; yalnız web sayfası.
-            return s == 'https' || s == 'http'
-                ? NavigationDecision.navigate
-                : NavigationDecision.prevent;
-          },
-          onPageFinished: (_) {
+          // Uygulama açma (intent://, sahibinden://), dosya ve başka site adresleri engellenir.
+          onNavigationRequest: (r) =>
+              gezinmeyeIzin(r.url, site: site, anaCerceve: r.isMainFrame)
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent,
+          onPageFinished: (url) {
+            final h = Uri.tryParse(url)?.host ?? '';
+            if (h.isNotEmpty) site ??= h;
             if (mounted && asama == _Asama.aciliyor) {
               setState(() => asama = _Asama.okunuyor);
             }
           },
         ),
       )
-      ..loadRequest(uri);
+      // Android şifresiz (http) sayfayı açmaz.
+      ..loadRequest(uri.replace(scheme: 'https'));
     setState(() => web = c);
     sure.start();
     yoklama = Timer.periodic(const Duration(seconds: 1), (_) => _yokla());
@@ -496,7 +498,8 @@ class _EngelUyarisi extends ConsumerWidget {
                     const SizedBox(height: Olcu.s4),
                     Text(
                       '${uri.host.replaceFirst('www.', '')} ilan bilgilerine otomatik erişime izin vermiyor. '
-                      'İlanın fiyat ve özellikler kısmının ekran görüntüsünü (1–4 adet) yükleyin; bilgileri biz okuyalım.',
+                      'İlanın fiyat ve özellikler kısmının ekran görüntüsünü (1–4 adet) yükleyin; bilgileri biz okuyalım. '
+                      'Görüntüler yapay zekâ hizmetiyle okunur, YerimeBak\'ta saklanmaz.',
                     ),
                   ],
                 ),
@@ -864,6 +867,7 @@ class _AracFormuEkraniState extends ConsumerState<AracFormuEkrani> {
       if (git == true && mounted) context.push('/kredi');
       return;
     }
+    taslak.gonderimeHazirla();
     ref.read(analizTaslagiProvider.notifier).state = taslak;
     context.push('/analiz/bekle');
   }
@@ -1226,14 +1230,18 @@ class _AnalizBeklemeEkraniState extends ConsumerState<AnalizBeklemeEkrani> {
     saat = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+    // Müşteri beklerken ekrandan çıkarsa `ref` kullanılamaz; bakiye ve raporlar yine yenilenmeli.
+    final kap = ProviderScope.containerOf(context, listen: false);
     try {
-      final sonuc = await ref
+      final sonuc = await kap
           .read(analizRepositoryProvider)
           .analizEt(t.form, t.istekNo);
       saat?.cancel();
-      ref.invalidate(balanceProvider);
-      ref.invalidate(recentReportsProvider);
-      ref.read(analizTaslagiProvider.notifier).state = null;
+      kap.invalidate(balanceProvider);
+      kap.invalidate(recentReportsProvider);
+      if (identical(kap.read(analizTaslagiProvider), t)) {
+        kap.read(analizTaslagiProvider.notifier).state = null;
+      }
       if (mounted) {
         context.go('/raporlar/${Uri.encodeComponent(sonuc.raporId)}');
       }

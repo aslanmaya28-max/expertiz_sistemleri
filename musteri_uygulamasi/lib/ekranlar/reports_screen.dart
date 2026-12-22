@@ -136,6 +136,13 @@ Future<void> _sil(
   }
 }
 
+/// Yapay zekâ destekli raporda yanlış ya da uygunsuz içerik bildirimi (destek e-postası taslağı).
+String raporBildirimi(String eposta, String raporId) {
+  final konu = Uri.encodeComponent('Rapor hata bildirimi');
+  final metin = Uri.encodeComponent('Rapor: $raporId\n\nHatalı bulduğum bölüm: ');
+  return 'mailto:$eposta?subject=$konu&body=$metin';
+}
+
 class ReportDetailScreen extends ConsumerWidget {
   final String id;
   const ReportDetailScreen(this.id, {super.key});
@@ -182,6 +189,27 @@ class ReportDetailScreen extends ConsumerWidget {
                   snapshot,
                   onLink: ref.read(platformProvider).openLink,
                   sonrakiAdim: SonrakiAdim(snapshot.vehicle),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    try {
+                      await ref
+                          .read(platformProvider)
+                          .openLink(
+                            raporBildirimi(
+                              ref
+                                      .read(configProvider)
+                                      .valueOrNull
+                                      ?.supportEmail ??
+                                  'destek@yerimebak.com.tr',
+                              id,
+                            ),
+                          );
+                    } catch (e) {
+                      if (context.mounted) showMessage(context, e.toString());
+                    }
+                  },
+                  child: const Text('Bu raporda hata bildir'),
                 ),
               ],
             ),

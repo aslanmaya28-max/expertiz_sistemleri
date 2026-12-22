@@ -7,6 +7,8 @@ import 'package:yerimebak/kredi/satin_alma.dart';
 class SahteMagaza implements OdemeMagazasi {
   final akis = StreamController<List<PurchaseDetails>>.broadcast();
   final tamamlanan = <String>[];
+  bool satinAlSonucu = true, satinAlHatasi = false;
+  int geriYukleme = 0;
   @override
   Stream<List<PurchaseDetails>> get satinAlmalar => akis.stream;
   @override
@@ -15,11 +17,14 @@ class SahteMagaza implements OdemeMagazasi {
   Future<ProductDetailsResponse> urunler(Set<String> k) async =>
       ProductDetailsResponse(productDetails: const [], notFoundIDs: k.toList());
   @override
-  Future<bool> satinAl(ProductDetails u, String h) async => true;
+  Future<bool> satinAl(ProductDetails u, String h) async {
+    if (satinAlHatasi) throw Exception('PlatformException');
+    return satinAlSonucu;
+  }
   @override
   Future<void> tamamla(PurchaseDetails p) async => tamamlanan.add(p.verificationData.serverVerificationData);
   @override
-  Future<void> geriYukle() async {}
+  Future<void> geriYukle() async => geriYukleme++;
 }
 
 class SahteDepo implements KrediRepository {
@@ -120,5 +125,28 @@ void main() {
     expect(y.mesaj, isNull);
     await y.isle([_satin('j8', PurchaseStatus.error)]);
     expect(y.durum, SatinAlmaDurumu.hata);
+  });
+
+  final urun = ProductDetails(
+    id: 'paket5', title: 'x', description: 'x', price: '1', rawPrice: 1, currencyCode: 'TRY');
+
+  test('ödeme ekranı açılamazsa müşteriye söylenir ve yarım kalan ödeme aranır', () async {
+    for (final hatali in [false, true]) {
+      magaza = SahteMagaza()
+        ..satinAlSonucu = false
+        ..satinAlHatasi = hatali;
+      final y = yonetici(SahteDepo([]));
+      await y.satinAl(urun, 'hesap');
+      expect(y.durum, SatinAlmaDurumu.hata);
+      expect(y.mesaj, contains('açılamadı'));
+      expect(y.mesaj, isNot(contains('PlatformException')));
+      expect(magaza.geriYukleme, 1);
+    }
+  });
+
+  test('aynı açılışta yeniden girişte yarım kalan ödeme yeniden sorulur', () {
+    final y = yonetici(SahteDepo([]))..baslat();
+    y.baslat();
+    expect(magaza.geriYukleme, 2);
   });
 }

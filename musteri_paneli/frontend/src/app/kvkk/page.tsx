@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "KVKK Aydınlatma Metni" };
 export default async function KvkkSayfasi() {
   const s = await sirketBilgisi();
   return (
-    <YasalSayfa baslik="Kişisel Verilerin Korunması Aydınlatma Metni" guncelleme="Ekim 2026">
+    <YasalSayfa baslik="Kişisel Verilerin Korunması Aydınlatma Metni" guncelleme="Aralık 2026">
       <p>
         6698 sayılı Kişisel Verilerin Korunması Kanunu (&quot;KVKK&quot;) uyarınca, {s.unvan} (&quot;YerimeBak&quot;) olarak veri
         sorumlusu sıfatıyla kişisel verilerinizi aşağıda açıklanan kapsamda işliyoruz.
@@ -24,7 +24,7 @@ export default async function KvkkSayfasi() {
         <li><strong>Araç ve konum:</strong> plaka, marka/model/yıl/kilometre, ilan bağlantısı, aracın bulunduğu il ve ilçe, ekspertiz bulguları ve fotoğrafları, kurumsal ekspertiz raporu.</li>
         <li><strong>İşlem güvenliği:</strong> şifrenizin geri döndürülemez özeti, IP adresi, oturum bilgisi, yasal metin onay kayıtları.</li>
       </ul>
-      <p>Kart bilgileriniz YerimeBak tarafından görülmez ve saklanmaz; ödeme, lisanslı ödeme kuruluşu PayTR&apos;nin güvenli sayfasında alınır.</p>
+      <p>Kart bilgileriniz YerimeBak tarafından görülmez ve saklanmaz; ödeme, lisanslı ödeme kuruluşu PayTR&apos;nin güvenli sayfasında, Android uygulamasında ise Google Play üzerinden alınır.</p>
 
       <h2>3. İşleme amaçları</h2>
       <ul>
@@ -47,6 +47,8 @@ export default async function KvkkSayfasi() {
       <p>Kişisel verileriniz yalnızca yukarıdaki amaçlar için gerekli olduğu ölçüde aşağıdaki alıcılara aktarılır:</p>
       <ul>
         <li><strong>PayTR Ödeme ve Elektronik Para Kuruluşu A.Ş.:</strong> ödeme ve iade işlemleri,</li>
+        <li><strong>Google (Google Play):</strong> Android uygulamasındaki kredi satın alımlarının doğrulanması ve iadesi,</li>
+        <li><strong>Yapay zekâ hizmeti sağlayıcıları (OpenRouter ve model sağlayıcıları):</strong> ilan bağlantısı/metni, yüklediğiniz görüntüler ve araç bilgilerinin okunması, değerleme raporunun hazırlanması,</li>
         <li><strong>Seçtiğiniz kurumsal ekspertiz firması:</strong> aracın incelenmesi için araç ve iletişim bilgileri,</li>
         <li><strong>Görevlendirilen ekspertiz uzmanı (personelimiz):</strong> talebin yerine getirilmesi için gerekli bilgiler,</li>
         <li><strong>Barındırma (sunucu) ve e-posta hizmeti sağlayıcıları:</strong> sistemin çalışması ve bildirimlerin iletilmesi,</li>

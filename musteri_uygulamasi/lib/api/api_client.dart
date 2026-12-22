@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show IOException;
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../oturum/token_store.dart';
@@ -153,6 +154,11 @@ class ApiClient {
     } on http.ClientException {
       throw const ApiFailure(
         'İnternet bağlantınızı kontrol edip tekrar deneyin.',
+      );
+    } on IOException {
+      // Güvenli bağlantı kurulamadı (ör. telefonun tarihi yanlış, ortak Wi-Fi giriş sayfası).
+      throw const ApiFailure(
+        'Güvenli bağlantı kurulamadı. Telefonunuzun tarihini ve internet bağlantınızı kontrol edin.',
       );
     }
   }

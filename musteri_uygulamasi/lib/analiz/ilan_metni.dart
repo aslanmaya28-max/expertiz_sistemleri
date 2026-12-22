@@ -20,6 +20,22 @@ bool sahibindenMi(Uri uri) {
   return h == 'sahibinden.com' || h.endsWith('.sahibinden.com');
 }
 
+/// Sitenin ana alan adı ("www.sahibinden.com" → "sahibinden.com", "x.com.tr" → "x.com.tr").
+String anaAlan(String host) {
+  final p = host.toLowerCase().split('.');
+  if (p.length <= 2) return p.join('.');
+  final ikili = p.last.length == 2 && const {'com', 'net', 'org', 'gen', 'web', 'biz', 'info'}.contains(p[p.length - 2]);
+  return p.sublist(p.length - (ikili ? 3 : 2)).join('.');
+}
+
+/// İlan WebView'i genel tarayıcı değildir: yalnız https. [site] ilk açılan sayfanın adresidir; o sayfa
+/// açılana kadar (kısa link yönlendirmesi) null'dır, sonrasında yalnız aynı sitede gezilir.
+bool gezinmeyeIzin(String url, {String? site, bool anaCerceve = true}) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return false;
+  return !anaCerceve || site == null || anaAlan(uri.host) == anaAlan(site);
+}
+
 enum SayfaDurumu { yukleniyor, ilanHazir, dogrulamaGerekli }
 
 /// Türkçe küçük harf; uzunluk korunur (Dart'ın toLowerCase'i "İ"yi iki karakterli "i̇" yapar).

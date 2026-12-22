@@ -14,11 +14,11 @@ Araç almadan önce doğru bilgiye ulaşın.
 
 YerimeBak, ikinci el araç ilanını ve girdiğiniz araç bilgilerini değerlendirerek satın alma kararınızı destekleyen bir analiz raporu sunar. Türkiye'nin her yerinden telefonunuzla kullanabilirsiniz.
 
-İlan bağlantısını yapıştırın veya ilan uygulamasında Paylaş → YerimeBak seçeneğini kullanın. Okunan bilgileri kontrol edin; araç yılı, kilometre, ilan fiyatı, hasar kaydı ve kaporta durumlarını tamamlayın. İsterseniz bilgileri elle de girebilirsiniz.
+İlan bağlantısını yapıştırın veya ilan uygulamasında Paylaş → YerimeBak seçeneğini kullanın. Okunan bilgileri kontrol edin; araç yılı, kilometre, ilan fiyatı, hasar kaydı ve kaporta durumlarını tamamlayın. İlan okunamazsa ekran görüntüsünü yükleyebilir ya da bilgileri elle girebilirsiniz.
 
 Raporunuzda neler var?
 • İlan fiyatının piyasaya göre konumu: piyasanın altında mı, uyumlu mu, üstünde mi
-• Hesaplanan araç değeri, adil fiyat aralığı ve tavsiye alım fiyatı
+• Hesaplanan araç değeri, adil fiyat aralığı ve son teklif fiyatı
 • Aynı model, kasa, yakıt ve vites türündeki benzer ilanlar; aracınızın yılına ve kilometresine göre düzeltilmiş
 • Boyalı, değişen parça ve hasar kaydına göre değer kaybı, kalem kalem
 • Pazarlık planı: açılış teklifi, hedef fiyat ve üst sınır
@@ -30,6 +30,8 @@ Raporunuzda neler var?
 Raporlarınızı hesabınızda saklayın, daha sonra tekrar açın, PDF olarak görüntüleyin ya da listenizden silin. Aynı hesabın kredi bakiyesi web sitesi ve uygulamada birlikte kullanılır. Yeterli benzer ilan bulunamazsa rapor üretilmez ve krediniz düşülmez.
 
 Araç analizleri krediyle sunulur. Kredi paketleri uygulama içinde Google Play üzerinden satın alınır. Güncel fiyatları ödeme öncesinde görebilirsiniz. Uygulama reklam göstermez.
+
+YerimeBak bağımsız bir uygulamadır; sahibinden.com, arabam.com veya başka bir ilan sitesiyle bağlantısı yoktur.
 
 Yapay zekâ destekli analiz; ilan, kullanıcı beyanı ve erişilebilen kaynaklara dayanır. Fiziksel ekspertiz, arıza teşhisi, satın alma garantisi veya kesin satış fiyatı değildir. İlanlardan okunan bilgiler hatalı veya eksik olabilir. Satın almadan önce araç bilgilerini, servis kayıtlarını ve önemli bulguları yerinde doğrulayın.
 
