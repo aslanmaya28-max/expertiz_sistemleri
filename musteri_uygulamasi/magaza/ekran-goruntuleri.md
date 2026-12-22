@@ -8,7 +8,7 @@ Sekiz dosya **1080×1920 PNG**; güncel uygulamanın gerçek Android emülatör 
 | `ekranlar/01-ana.png` | Bakiye, ilan bağlantısı ve yeni araç analizi, son Kamiq raporu | Açık |
 | `ekranlar/02-ilan-okuma.png` | Aynı analiz akışının araç formundaki Boya ve değişen / kaporta şeması | Açık |
 | `ekranlar/03-rapor-basi.png` | Skoda Kamiq başlık bandı, araç çipleri, adil fiyat aralığı | Koyu |
-| `ekranlar/04-fiyat-ve-pazarlik.png` | İlan fiyatı, tavsiye alım fiyatı, üst sınır ve pazarlık üçlüsü | Açık |
+| `ekranlar/04-fiyat-ve-pazarlik.png` | İlan fiyatı, son teklif fiyatı, üst sınır ve pazarlık üçlüsü (22 Aralık 2026 yeniden çekim) | Açık |
 | `ekranlar/05-satici-mesaji.png` | Ayrı mesaj balonu, Kopyala ve WhatsApp'ta paylaş | Açık |
 | `ekranlar/06-enflasyon.png` | Üç enflasyon oranı, altı aylık/yıllık değer ve kazanç | Koyu |
 | `ekranlar/07-model-riskleri.png` | Kaynakları ve önem rozetleriyle model şikâyetleri | Açık |
