@@ -24,7 +24,7 @@ from typing import Any, Dict, List
 
 import httpx
 
-from yerimebak_ai_v5.services import web_market_reference as wmr
+from yerimebak_ai_v5.services import rare_vehicles, web_market_reference as wmr
 from yerimebak_ai_v5.services.llm_json import oku
 
 logger = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ def _year(value: Any) -> int | None:
     return year if year and 1980 <= year <= datetime.now().year + 1 else None
 
 
-def parse_list(data: Dict[str, Any], cited: Dict[str, str]) -> List[Dict[str, Any]]:
+def parse_list(data: Dict[str, Any], cited: Dict[str, str], max_span: int = MAX_SPAN_YEARS) -> List[Dict[str, Any]]:
     """Kasa listesini doğrular: yıllar mantıklı, en az bir kaynak aramada gerçekten dönmüş olmalı."""
     if not isinstance(data, dict):
         return []
@@ -68,7 +68,7 @@ def parse_list(data: Dict[str, Any], cited: Dict[str, str]) -> List[Dict[str, An
         if not isinstance(entry, dict):
             continue
         start, end = _year(entry.get("baslangic")), _year(entry.get("bitis"))
-        if not (start and end and start <= end and end - start <= MAX_SPAN_YEARS):
+        if not (start and end and start <= end and end - start <= max_span):
             continue
         facelift = _year(entry.get("makyaj"))
         output.append({"kasa": str(entry.get("kasa") or "").strip()[:40] or None, "baslangic": start,
@@ -257,7 +257,7 @@ def get_generation(vehicle: Dict[str, Any], timeout: float = 25.0) -> Dict[str, 
                     logger.warning("[KASA] Liste alınamadı: %s", str(exc)[:200])
                     continue
                 cost += float(found.get("cost") or 0)
-                lists.append(parse_list(found["data"], found["cited"]))
+                lists.append(parse_list(found["data"], found["cited"], rare_vehicles.max_span(vehicle, MAX_SPAN_YEARS)))
         if len(lists) < 2 or not lists[0] or not lists[1]:
             return {"bulundu": False, "uyusmazlik": True, "cost_usd": cost}
         result = combine(lists[0], lists[1], year)

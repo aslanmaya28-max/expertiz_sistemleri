@@ -65,7 +65,7 @@ async def prefill(url: str = Query(..., min_length=8), user: Dict[str, Any] = De
 
 
 class PrefillTextRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=8000)
+    text: str = Field(..., min_length=1, max_length=60000)  # tüm sayfa (Ctrl+A) yapıştırılabilir
 
 
 async def _consume_daily(user):

@@ -42,6 +42,7 @@ from urllib.parse import urlsplit
 import httpx
 from psycopg2.extras import Json
 from yerimebak_ai_v5.core.database_config import DatabaseConfig
+from yerimebak_ai_v5.services import rare_vehicles
 from yerimebak_ai_v5.services.llm_json import oku
 
 logger = logging.getLogger(__name__)
@@ -53,8 +54,11 @@ MIN_PRICE, MAX_PRICE = 50_000, 100_000_000
 MIN_SAMPLES = 3          # bunun altinda referans uretilmez
 TARGET_SAMPLES = 5       # bunun altında ikinci tur arama yapılır
 # v5: emsalde yakıt/vites ailesi uyumu (08.11.2026); dizel emsalli eski benzinli sonuçlar kullanılmaz.
-CACHE_VERSION = "yakit-vites-v5"
+CACHE_VERSION = "nadir-arac-v6"
 OUTLIER_BAND = 0.25      # medyan +-%25 disi atilir
+RARE_OUTLIER_BAND = 0.40 # az ilanı olan araçta fiyatlar daha dağınık
+RARE_YEAR_WINDOW = 4
+RARE_CONFIDENCE = 45     # nadir araç turu her zaman "düşük güven"
 DEFAULT_YEARLY_RATE = 0.04   # ilanlardan hesaplanamazsa yıllık değer kaybı
 YEARLY_RATE_LIMITS = (0.02, 0.12)
 KM_RATE_PER_10K = 0.008      # 10.000 km farkı başına (en fazla ±%10)
@@ -274,6 +278,18 @@ def _vehicle_text(v: Dict[str, Any]) -> str:
     return text
 
 
+def rare_queries(v: Dict[str, Any], year_range: Optional[tuple] = None) -> List[str]:
+    """Az ilanı olan araç: km bandı yok, ilanlarda geçen farklı adlar, geniş yıl aralığı."""
+    year = _int(v.get("year"))
+    lo, hi = year_range or ((year - RARE_YEAR_WINDOW, year + RARE_YEAR_WINDOW) if year else (None, None))
+    years = f"{lo}-{hi} model " if year else ""
+    names = rare_vehicles.names(v)
+    brand, package = v.get("brand"), v.get("package") or ""
+    out = [f"{years}{brand} {name} {package} satılık ikinci el ilan".replace("  ", " ") for name in names[:2]]
+    out.append(f"arabam.com ikinci el {brand} {names[-1]} satılık ilanları fiyat listesi")
+    return out[: _search_count()]
+
+
 def queries(v: Dict[str, Any], *, widened: bool = False, year_range: Optional[tuple] = None) -> List[str]:
     base = _vehicle_text(v)
     year = _int(v.get("year"))
@@ -442,6 +458,10 @@ def verify(listing: Dict[str, Any], sources: Dict[str, str], v: Dict[str, Any], 
     found = _displacements(metin)
     if target and found and not (target & found):
         return "motor uyumsuz"
+    arac_kodu = rare_vehicles.version_code(v.get("brand"), f"{v.get('model') or ''} {v.get('package') or ''}")
+    ilan_kodu = rare_vehicles.version_code(v.get("brand"), metin)
+    if arac_kodu and ilan_kodu and arac_kodu != ilan_kodu:
+        return "sürüm farklı"
     aile = aile_uyumsuz(v, metin)
     if aile:
         return aile
@@ -508,7 +528,7 @@ def _adjusted(i: Dict[str, Any], v: Dict[str, Any], rate: float) -> int:
 
 def build_reference(results: List[Dict[str, Any]], v: Dict[str, Any], *, widened: bool = False,
                     year_range: Optional[tuple] = None, generation: Optional[Dict[str, Any]] = None,
-                    ambiguous_year: Optional[int] = None, terms: tuple = ()) -> Dict[str, Any]:
+                    ambiguous_year: Optional[int] = None, terms: tuple = (), rare: bool = False) -> Dict[str, Any]:
     """Arama sonuclarini dogrular, birlestirir ve degerleme motorunun okudugu bicime cevirir."""
     accepted: Dict[tuple, Dict[str, Any]] = {}
     site_stats: Dict[str, Dict[str, int]] = {}
@@ -520,8 +540,8 @@ def build_reference(results: List[Dict[str, Any]], v: Dict[str, Any], *, widened
         cost += float(res.get("cost") or 0)
         res_sources = res.get("sources") or {}
         for item in res.get("listings") or []:
-            reason = verify(item, res_sources, v, year_window=2 if widened else 1,
-                            km_band_scale=2 if widened else 1, year_range=year_range,
+            reason = verify(item, res_sources, v, year_window=RARE_YEAR_WINDOW if rare else 2 if widened else 1,
+                            km_band_scale=4 if rare else 2 if widened else 1, year_range=year_range,
                             ambiguous_year=ambiguous_year, terms=terms)
             if not reason and _condition(item) == "heavy":
                 reason = "ağır hasarlı"
@@ -564,7 +584,7 @@ def build_reference(results: List[Dict[str, Any]], v: Dict[str, Any], *, widened
     flags: List[Dict[str, str]] = []
     scope = {
         "method": "web_search", "model": model_name(), "searches": len(results),
-        "year_window": 2 if widened else 1, "widened": widened,
+        "year_window": RARE_YEAR_WINDOW if rare else 2 if widened else 1, "widened": widened, "rare": rare,
         "year_range": list(year_range) if year_range else None,
         "generation": ({k: generation.get(k) for k in ("kasa", "baslangic", "bitis", "makyaj", "kaynaklar")}
                        if generation and generation.get("bulundu") else None),
@@ -584,7 +604,8 @@ def build_reference(results: List[Dict[str, Any]], v: Dict[str, Any], *, widened
         rejected["şüpheli ucuz"] = rejected.get("şüpheli ucuz", 0) + 1
     items = [i for i in items if i not in suspicious]
     med = statistics.median(i["_adj"] for i in items) if items else 0
-    kept = [i for i in items if (1 - OUTLIER_BAND) * med <= i["_adj"] <= (1 + OUTLIER_BAND) * med]
+    band = RARE_OUTLIER_BAND if rare else OUTLIER_BAND
+    kept = [i for i in items if (1 - band) * med <= i["_adj"] <= (1 + band) * med]
     if len(kept) < MIN_SAMPLES:
         return {
             "found": False, "source": SOURCE, "reason": "not_enough_web_listings",
@@ -612,6 +633,11 @@ def build_reference(results: List[Dict[str, Any]], v: Dict[str, Any], *, widened
     confidence = min(85, 40 + 6 * len(kept)) + (5 if package_match else 0)
     if any(f["kod"] in ("az_emsal", "genis_aralik") for f in flags):
         confidence = min(confidence, 50)
+
+    if rare:
+        flags.append({"kod": "nadir_arac", "mesaj": (
+            "Bu araçta ilan az: emsal araması yıl ve km olarak genişletildi; fiyatı yön gösterici kabul edin")})
+        confidence = min(confidence, RARE_CONFIDENCE)
 
     return {
         "found": True,
@@ -698,6 +724,7 @@ def get_reference(vehicle: Dict[str, Any], search: Optional[Callable[[str], Dict
         return None
     if search is None and not enabled():
         return None
+    vehicle = {**vehicle, "model": rare_vehicles.canonical_model(vehicle)}
     hours = _cache_hours()
     key = _cache_key(vehicle)
     if hours:
@@ -721,8 +748,8 @@ def get_reference(vehicle: Dict[str, Any], search: Optional[Callable[[str], Dict
             previous = generation["onceki"]
             previous_range = vehicle_generation.year_range(previous, year)
 
-    def run_round(rng, widened: bool = False) -> List[Dict[str, Any]]:
-        qs = queries(vehicle, widened=widened, year_range=rng)
+    def run_round(rng, widened: bool = False, rare: bool = False) -> List[Dict[str, Any]]:
+        qs = rare_queries(vehicle, rng) if rare else queries(vehicle, widened=widened, year_range=rng)
         if search is not None:
             return [search(q) for q in qs]
         results = []
@@ -761,6 +788,14 @@ def get_reference(vehicle: Dict[str, Any], search: Optional[Callable[[str], Dict
                 found = found + [{"listings": manual, "sources": {}, "cost": 0}]
                 reference = build_reference(found, vehicle, widened=True, year_range=rng, generation=gen,
                                             ambiguous_year=ambiguous, terms=terms)
+        if reference.get("count", 0) < MIN_SAMPLES:
+            # Üçüncü tur yalnız hiç sonuç çıkmayacaksa: nadir araçlar (ek arama ücreti yalnız burada).
+            # Kasa bilinmiyorsa (kaynaklar uyuşmadı) "yalnız kendi yılı" kuralı nadir araçta sonuç bırakmaz.
+            if generation.get("uyusmazlik"):
+                rng = None
+            found.extend(run_round(rng, rare=True))
+            reference = build_reference(found, vehicle, widened=True, year_range=rng, generation=gen,
+                                        ambiguous_year=ambiguous, terms=terms, rare=True)
         return found, reference
 
     if previous_range:

@@ -252,7 +252,8 @@ def test_iki_tur_sonunda_alt_sinir_ve_hedef_farki(count, found):
     calls = []
     listings = STYLE + [_ilan("https://galerim.com/4", 1_550_000, 25_000, "1.0 Style")]
     ref = wmr.get_reference(ARONA, search=lambda q: calls.append(q) or _arama(listings[:count]))
-    assert len(calls) == 7 and ref["count"] == count
+    # 3 emsalin altında kalınca üçüncü "nadir araç" turu da yapılır (2 sorgu); yeterse yapılmaz.
+    assert len(calls) == (7 if found else 9) and ref["count"] == count
     assert ref["found"] is found
 
 
